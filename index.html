@@ -34,10 +34,11 @@
 </head>
 <body>
 <main>
-  <h1>Trainer Test</h1>
+  <h1>Trainer Test <small>v2</small></h1>
   <div id="sim" hidden>Simulated trainer. Nothing real is connected.</div>
   <div class="card">
     <button id="connect" class="primary">Connect to trainer</button>
+    <button id="all" style="width:100%;margin-top:10px">Show all Bluetooth devices</button>
     <p id="msg" role="status" style="margin:10px 0 0">Close the Wahoo app and Zwift, then pedal a few turns to wake the trainer.</p>
   </div>
   <div class="card nums">
@@ -68,13 +69,15 @@ const MIN_CADENCE = 50;                // no climbing below this cadence
 const REPLY_MS = 2000;                 // wait for the trainer's answer
 
 const $ = id => document.getElementById(id);
-const FTMS = 0x1826, CPS = 0x1818;
+const uuid = n => `0000${n.toString(16)}-0000-1000-8000-00805f9b34fb`;  // full form: the least ambiguous across browsers
+const FTMS = uuid(0x1826), CPS = uuid(0x1818);
 const RESULT = { 1:'success', 2:'not supported', 3:'invalid value', 4:'failed', 5:'control not permitted' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const hex = dv => [...new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)].map(b => b.toString(16).padStart(2, '0')).join(' ');
 
-let bt = navigator.bluetooth;
-if (new URLSearchParams(location.search).has('sim')) { bt = (await import('./sim.js')).bluetooth; $('sim').hidden = false; }
+let simBt = null, picking = 0;
+const bt = () => simBt ?? navigator.bluetooth;   // looked up each time: some browsers add it after the page loads
+if (new URLSearchParams(location.search).has('sim')) { simBt = (await import('./sim.js')).bluetooth; $('sim').hidden = false; }
 
 let device, cp, pending = null, chain = Promise.resolve();
 let gen = 0, rampId = 0;               // bumping these cancels queued writes / the current climb
@@ -83,8 +86,8 @@ let cadence = null, cadenceAt = 0, hasCps = false, holdSince = 0, lastSent = [];
 const checks = {};
 
 // ---- Report ----
-const CHECKS = { bt:'Browser can use Bluetooth', conn:'Connected to trainer', ftms:'Trainer control standard (FTMS) found',
-  erg:'Trainer says it supports target power', ctl:'Trainer granted control', tgt:'Trainer accepted the target',
+const CHECKS = { bt:'Browser can use Bluetooth', pick:'Device chosen from the list', conn:'Connected to trainer', ftms:'Trainer control standard (FTMS) found',
+  bike:'It is a bike trainer', erg:'Trainer says it supports target power', ctl:'Trainer granted control', tgt:'Trainer accepted the target',
   held:'Power held within 10 W for 10 seconds', stop:'STOP released the trainer', speech:'Speech recognition (for later)' };
 function check(k, ok, note) { checks[k] = { ok, note }; drawChecks(); log(`${ok ? 'PASS' : 'FAIL'}: ${CHECKS[k]}${note ? ' (' + note + ')' : ''}`); }
 function drawChecks() {
@@ -100,6 +103,7 @@ function draw() {
   $('want').textContent = want + ' W'; $('cmd').textContent = commanded ?? '–';
   $('set').disabled = !control; $('stop').disabled = !cp;
   $('connect').textContent = device?.gatt.connected ? 'Disconnect' : 'Connect to trainer';
+  $('all').hidden = !!device?.gatt.connected;
   $('limits').textContent = `Limited to ${FLOOR}–${top()} W. Climbs ${STEP} W per second, and only while you pedal at ${MIN_CADENCE}+ rpm.`;
 }
 const top = () => Math.min(CEILING, range.max);
@@ -215,35 +219,56 @@ function lost() {
 async function listen(svc, uuid, fn) {
   const c = await svc.getCharacteristic(uuid); c.addEventListener('characteristicvaluechanged', fn); await c.startNotifications(); return c;
 }
-async function connect() {
+function checkBrowser() {
+  const ok = !!bt()?.requestDevice;
+  if (checks.bt?.ok !== ok) check('bt', ok, ok ? '' : 'not in this browser');
+  if (!ok) msg('This browser cannot use Bluetooth. Copy the page address, open the Bluefy app, and paste it there.', 'bad');
+  return ok;
+}
+async function pick(all) {                        // must reach requestDevice with no await before it (needs the tap)
+  const n = ++picking, optionalServices = [FTMS, CPS];
+  const opts = all ? { acceptAllDevices: true, optionalServices }
+    : { filters: [{ services: [FTMS] }, { services: [CPS] }, { namePrefix: 'KICKR' }, { namePrefix: 'Wahoo' }], optionalServices };
+  msg('Asking for the device list…'); log(all ? 'List: all devices' : 'List: trainers only');
+  setTimeout(() => { if (n === picking && !checks.pick?.ok) msg('Still waiting on the list. If it is empty, cancel it and try "Show all Bluetooth devices". If no list opened, check that Bluefy is allowed to use Bluetooth in iPhone Settings, then reload.', 'warn'); }, 8000);
+  try { const d = await bt().requestDevice(opts); check('pick', true, d.name || 'unnamed'); return d; }
+  catch (e) { check('pick', false, `${e?.name ?? 'Error'}: ${e?.message ?? e}`); throw e; }
+  finally { picking++; }
+}
+async function connect(all) {
   if (device?.gatt.connected) { $('connect').disabled = true; try { if (cp) await stop(); } finally { device.gatt.disconnect(); $('connect').disabled = false; } return; }
-  $('connect').disabled = true;
+  if (!checkBrowser()) return;
+  checks.pick = undefined;
   try {
-    msg('Choose your trainer in the list…');
-    const d = await bt.requestDevice({ filters: [{ services: [FTMS] }, { namePrefix: 'KICKR' }, { namePrefix: 'Wahoo' }], optionalServices: [FTMS, CPS] });
+    const d = await pick(all);
+    $('connect').disabled = $('all').disabled = true;
     if (d !== device) d.addEventListener('gattserverdisconnected', lost);
     device = d; chain = Promise.resolve(); range = { min: 0, max: CEILING };
     msg('Connecting…');
     const server = await d.gatt.connect(); check('conn', true, d.name);
     let svc; try { svc = await server.getPrimaryService(FTMS); check('ftms', true); } catch (e) { check('ftms', false, e.message); throw new Error('This trainer does not offer FTMS over Bluetooth'); }
-    try { const v = await (await svc.getCharacteristic(0x2ACC)).readValue(); const on = !!(v.getUint32(4, true) >> 3 & 1); check('erg', on); log('Features: ' + hex(v)); } catch (e) { log('Features unreadable: ' + e.message); }
-    try { const v = await (await svc.getCharacteristic(0x2AD8)).readValue(); range = { min: v.getInt16(0, true), max: v.getInt16(2, true) }; log(`Trainer power range: ${range.min}–${range.max} W`); } catch (e) { log('Power range unreadable: ' + e.message); }
+    try { await listen(svc, uuid(0x2AD2), onBike); check('bike', true); }  // never send commands to a treadmill or anything else
+    catch (e) { check('bike', false, e.message); throw new Error('That device is not a bike trainer, so nothing was sent to it'); }
+    try { const v = await (await svc.getCharacteristic(uuid(0x2ACC))).readValue(); const on = !!(v.getUint32(4, true) >> 3 & 1); check('erg', on); log('Features: ' + hex(v)); } catch (e) { log('Features unreadable: ' + e.message); }
+    try { const v = await (await svc.getCharacteristic(uuid(0x2AD8))).readValue(); range = { min: v.getInt16(0, true), max: v.getInt16(2, true) }; log(`Trainer power range: ${range.min}–${range.max} W`); } catch (e) { log('Power range unreadable: ' + e.message); }
     if (range.max < FLOOR || range.min > CEILING || range.min > range.max) throw new Error('Trainer reported an unusable power range');
-    try { await listen(svc, 0x2AD2, onBike); } catch (e) { log('Bike data unavailable: ' + e.message); }
-    try { await listen(svc, 0x2ADA, onStatus); } catch (e) { log('Status unavailable: ' + e.message); }
+    try { await listen(svc, uuid(0x2ADA), onStatus); } catch (e) { log('Status unavailable: ' + e.message); }
     hasCps = false;
-    try { await listen(await server.getPrimaryService(CPS), 0x2A63, e => onPower(e.target.value.getInt16(2, true))); hasCps = true; } catch (e) { log('Power meter service unavailable: ' + e.message); }
-    cp = await listen(svc, 0x2AD9, onReply);
+    try { await listen(await server.getPrimaryService(CPS), uuid(0x2A63), e => onPower(e.target.value.getInt16(2, true))); hasCps = true; } catch (e) { log('Power meter service unavailable: ' + e.message); }
+    cp = await listen(svc, uuid(0x2AD9), onReply);
     try { await queue([0x00], 'Request control'); control = true; check('ctl', true); } catch (e) { check('ctl', false, e.message); throw e; }
     try { await queue([0x07], 'Start'); } catch (e) { log(e.message + ' (continuing)'); }
     msg('Connected. Start pedaling, then set a target.');
     try { await navigator.wakeLock?.request('screen'); } catch {}
-  } catch (e) { msg(e.name === 'NotFoundError' && !device?.gatt.connected ? 'No trainer chosen.' : e.message, 'bad'); }
-  finally { $('connect').disabled = false; draw(); }
+  } catch (e) {
+    if (!cp && device?.gatt.connected) device.gatt.disconnect();
+    msg(checks.pick?.ok ? e.message : `No device chosen (${e?.name ?? 'Error'}: ${e?.message ?? e})`, 'bad');
+  }
+  finally { $('connect').disabled = $('all').disabled = false; draw(); }
 }
 
 // ---- Wiring ----
-$('connect').onclick = connect; $('set').onclick = setTarget; $('stop').onclick = stop;
+$('connect').onclick = () => connect(false); $('all').onclick = () => connect(true); $('set').onclick = setTarget; $('stop').onclick = stop;
 $('minus').onclick = () => { want = clamp(want - 10); draw(); };
 $('plus').onclick = () => { want = clamp(want + 10); draw(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && commanded !== null) { rampId++; log('Page hidden: climb paused'); } });
@@ -260,8 +285,10 @@ $('speech').onclick = () => {
   r.onerror = e => { check('speech', false, e.error); msg('Speech check failed.'); };
   try { r.start(); } catch (e) { check('speech', false, e.message); }
 };
-check('bt', !!bt?.requestDevice, bt?.requestDevice ? '' : 'open this page in Bluefy');
-if (!bt?.requestDevice) { $('connect').disabled = true; msg('This browser cannot use Bluetooth. Open this page in Bluefy.', 'bad'); }
+window.addEventListener('error', e => msg('Page error: ' + e.message, 'bad'));
+window.addEventListener('unhandledrejection', e => msg('Page error: ' + (e.reason?.message ?? e.reason), 'bad'));
+checkBrowser();
+try { bt()?.getAvailability?.().then(a => log('Bluetooth available: ' + a), () => {}); } catch {}
 draw();
 </script>
 </body>
