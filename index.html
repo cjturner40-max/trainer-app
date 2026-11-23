@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Trainer Test</title>
+<style>
+  :root { --bg:#101418; --card:#1a2026; --line:#2c353d; --text:#eef2f5; --dim:#98a5b0; --go:#37c98b; --warn:#f0b43c; --bad:#ff5a52; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 -apple-system,system-ui,"Segoe UI",sans-serif;
+         padding:16px 16px calc(120px + env(safe-area-inset-bottom)); }
+  main { max-width:480px; margin:0 auto; display:grid; gap:14px; }
+  h1 { font-size:20px; margin:0; } h2 { font-size:13px; margin:0 0 10px; color:var(--dim); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  button { font:inherit; font-weight:600; color:var(--text); background:#28323a; border:0; border-radius:12px; min-height:52px; padding:0 14px; touch-action:manipulation; }
+  button:disabled { opacity:.35; }
+  .primary { background:var(--go); color:#06241a; width:100%; }
+  .nums { display:grid; grid-template-columns:repeat(3,1fr); text-align:center; }
+  .nums b { display:block; font-size:38px; line-height:1.1; font-variant-numeric:tabular-nums; }
+  .nums span, small { color:var(--dim); font-size:13px; }
+  .pick { display:grid; grid-template-columns:64px 1fr 64px; gap:10px; align-items:center; text-align:center; margin-bottom:10px; }
+  .pick b { font-size:30px; font-variant-numeric:tabular-nums; } .pick button { font-size:24px; }
+  ul { list-style:none; margin:0; padding:0; } li { display:flex; gap:10px; padding:5px 0; }
+  li i { font-style:normal; width:20px; flex:none; text-align:center; color:var(--dim); }
+  li.pass i { color:var(--go); } li.fail i { color:var(--bad); }
+  #msg { min-height:24px; } #msg.bad { color:var(--bad); font-weight:600; } #msg.warn { color:var(--warn); }
+  #log { white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.5 ui-monospace,Consolas,monospace; max-height:220px; overflow:auto; margin:10px 0 0; color:var(--dim); user-select:text; -webkit-user-select:text; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  #sim { background:var(--warn); color:#2a1c00; font-weight:700; padding:8px 14px; border-radius:10px; }
+  #stopbar { position:fixed; inset:auto 0 0; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); background:var(--bg); border-top:1px solid var(--line); }
+  #stop { display:block; width:100%; max-width:480px; margin:0 auto; min-height:76px; background:var(--bad); color:#fff; font-size:24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Trainer Test</h1>
+  <div id="sim" hidden>Simulated trainer. Nothing real is connected.</div>
+  <div class="card">
+    <button id="connect" class="primary">Connect to trainer</button>
+    <p id="msg" role="status" style="margin:10px 0 0">Close the Wahoo app and Zwift, then pedal a few turns to wake the trainer.</p>
+  </div>
+  <div class="card nums">
+    <div><b id="power">–</b><span>watts now</span></div>
+    <div><b id="cad">–</b><span>cadence</span></div>
+    <div><b id="cmd">–</b><span>trainer target</span></div>
+  </div>
+  <div class="card">
+    <h2>Set one wattage</h2>
+    <div class="pick"><button id="minus" aria-label="10 watts less">−</button><b id="want">100 W</b><button id="plus" aria-label="10 watts more">+</button></div>
+    <button id="set" class="primary" disabled>Set target</button>
+    <p style="margin:10px 0 0"><small id="limits"></small></p>
+  </div>
+  <div class="card"><h2>Results</h2><ul id="checks"></ul></div>
+  <div class="card">
+    <h2>Extras</h2>
+    <div class="row"><button id="speech">Check speech</button><button id="copy">Copy report</button></div>
+    <pre id="log"></pre>
+  </div>
+</main>
+<div id="stopbar"><button id="stop" disabled>STOP</button></div>
+
+<script type="module">
+// ---- Safety limits. Every target passes through clamp(); nothing else writes a wattage. ----
+const FLOOR = 50, CEILING = 200;       // watts
+const STEP = 10, STEP_MS = 1000;       // climbs at most 10 W per second
+const MIN_CADENCE = 50;                // no climbing below this cadence
+const REPLY_MS = 2000;                 // wait for the trainer's answer
+
+const $ = id => document.getElementById(id);
+const FTMS = 0x1826, CPS = 0x1818;
+const RESULT = { 1:'success', 2:'not supported', 3:'invalid value', 4:'failed', 5:'control not permitted' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hex = dv => [...new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)].map(b => b.toString(16).padStart(2, '0')).join(' ');
+
+let bt = navigator.bluetooth;
+if (new URLSearchParams(location.search).has('sim')) { bt = (await import('./sim.js')).bluetooth; $('sim').hidden = false; }
+
+let device, cp, pending = null, chain = Promise.resolve();
+let gen = 0, rampId = 0;               // bumping these cancels queued writes / the current climb
+let control = false, commanded = null, want = 100, range = { min: 0, max: CEILING };
+let cadence = null, cadenceAt = 0, hasCps = false, holdSince = 0, lastSent = [];
+const checks = {};
+
+// ---- Report ----
+const CHECKS = { bt:'Browser can use Bluetooth', conn:'Connected to trainer', ftms:'Trainer control standard (FTMS) found',
+  erg:'Trainer says it supports target power', ctl:'Trainer granted control', tgt:'Trainer accepted the target',
+  held:'Power held within 10 W for 10 seconds', stop:'STOP released the trainer', speech:'Speech recognition (for later)' };
+function check(k, ok, note) { checks[k] = { ok, note }; drawChecks(); log(`${ok ? 'PASS' : 'FAIL'}: ${CHECKS[k]}${note ? ' (' + note + ')' : ''}`); }
+function drawChecks() {
+  $('checks').replaceChildren(...Object.entries(CHECKS).map(([k, t]) => {
+    const c = checks[k], li = document.createElement('li'), i = document.createElement('i'), s = document.createElement('span');
+    li.className = c ? (c.ok ? 'pass' : 'fail') : ''; i.textContent = c ? (c.ok ? '✓' : '✗') : '·';
+    s.textContent = t + (c?.note ? ': ' + c.note : ''); li.append(i, s); return li;
+  }));
+}
+function log(t) { $('log').textContent += `${new Date().toTimeString().slice(0, 8)} ${t}\n`; $('log').scrollTop = 1e9; }
+function msg(t, cls = '') { $('msg').textContent = t; $('msg').className = cls; if (cls) log(t); }
+function draw() {
+  $('want').textContent = want + ' W'; $('cmd').textContent = commanded ?? '–';
+  $('set').disabled = !control; $('stop').disabled = !cp;
+  $('connect').textContent = device?.gatt.connected ? 'Disconnect' : 'Connect to trainer';
+  $('limits').textContent = `Limited to ${FLOOR}–${top()} W. Climbs ${STEP} W per second, and only while you pedal at ${MIN_CADENCE}+ rpm.`;
+}
+const top = () => Math.min(CEILING, range.max);
+const clamp = w => Number.isFinite(w) ? Math.round(Math.min(top(), Math.max(FLOOR, range.min, w))) : FLOOR;
+
+// ---- Control point: one write at a time, each waits for the trainer's answer ----
+async function send(bytes, name) {
+  if (!cp) throw new Error('not connected');
+  const op = bytes[0];
+  const reply = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pending = null; reject(new Error(`${name}: no answer from trainer`)); }, REPLY_MS);
+    pending = { op, done: r => { clearTimeout(timer); pending = null; r === 1 ? resolve() : reject(new Error(`${name}: ${RESULT[r] ?? 'code ' + r}`)); },
+                abort: e => { clearTimeout(timer); pending = null; reject(e); } };
+  });
+  reply.catch(() => {});
+  const data = Uint8Array.from(bytes);
+  try { await (cp.writeValueWithResponse ? cp.writeValueWithResponse(data) : cp.writeValue(data)); }
+  catch (e) { pending?.abort(e); throw e; }
+  await reply;
+}
+function queue(bytes, name) {
+  const mine = gen;
+  const p = chain.then(() => { if (mine !== gen) throw new Error('cancelled'); return send(bytes, name); });
+  chain = p.catch(() => {});
+  return p;
+}
+async function sendPower(w) {
+  const v = clamp(w);
+  lastSent.push({ v, t: Date.now() }); lastSent = lastSent.filter(x => Date.now() - x.t < 5000);
+  await queue([0x05, v & 255, (v >> 8) & 255], `Set ${v} W`);
+  return v;
+}
+function onReply(e) {
+  const d = e.target.value;
+  if (d.byteLength >= 3 && d.getUint8(0) === 0x80 && pending?.op === d.getUint8(1)) pending.done(d.getUint8(2));
+  else log('Unmatched reply: ' + hex(d));
+}
+
+// ---- Target ----
+async function setTarget() {
+  const id = ++rampId, goal = clamp(want);
+  let at = commanded ?? FLOOR, waited = false;
+  holdSince = 0; log(`Target requested: ${goal} W`);
+  try {
+    for (let first = true; first || at !== goal; first = false) {
+      const next = goal <= at ? goal : first && commanded === null ? clamp(FLOOR) : Math.min(goal, at + STEP);
+      if (next > at) {
+        const stale = Date.now() - cadenceAt > 3000;
+        if (stale || cadence < MIN_CADENCE) {
+          if (!waited) { msg(`Holding. Pedal at ${MIN_CADENCE}+ rpm to keep climbing.`, 'warn'); waited = true; }
+          await sleep(300); if (id !== rampId) return; continue;
+        }
+      }
+      if (id !== rampId) return;
+      at = await sendPower(next);
+      if (id !== rampId) return;
+      commanded = at; waited = false; draw(); msg(at === goal ? `Trainer accepted ${at} W.` : `Climbing to ${goal} W…`);
+      if (at === goal) break;
+      await sleep(STEP_MS); if (id !== rampId) return;
+    }
+    check('tgt', true, goal + ' W');
+  } catch (e) {
+    if (id !== rampId) return;
+    rampId++; check('tgt', false, e.message); msg(`${e.message}. Press STOP.`, 'bad');
+  }
+}
+async function stop() {
+  gen++; rampId++; holdSince = 0; want = 100;
+  msg('Stopping…'); let eased = false, released = false, why = '';
+  try { await sendPower(FLOOR); eased = true; } catch (e) { why = e.message; }
+  try { await queue([0x11, 0, 0, 0, 0, 40, 51], 'Release ERG'); released = true; } catch (e) { why = e.message; }
+  commanded = released ? null : eased ? clamp(FLOOR) : commanded; draw();
+  if (!cp) return false;
+  check('stop', released, released ? 'flat road' : why);
+  if (released) msg('Stopped. Trainer is on a flat road.');
+  else if (eased) msg(`Dropped to ${clamp(FLOOR)} W, but still in ERG.`, 'warn');
+  else msg('STOP did not get through. Stop pedaling and unplug the trainer.', 'bad');
+  return released || eased;
+}
+
+// ---- Live data ----
+function onBike(e) {
+  const d = e.target.value, f = d.getUint16(0, true), bit = n => f >> n & 1;
+  const sizes = res => [[!bit(0), 2], [bit(1), 2], [bit(2), 2], [bit(3), 2], [bit(4), 3], [bit(5), res], [bit(6), 2], [bit(7), 2], [bit(8), 5], [bit(9), 1], [bit(10), 1], [bit(11), 2], [bit(12), 2]];
+  const total = res => 2 + sizes(res).reduce((s, [on, n]) => s + (on ? n : 0), 0);
+  const res = total(2) === d.byteLength ? 2 : total(1) === d.byteLength ? 1 : 2;  // spec revisions differ on this field's size
+  let o = 2; const at = sizes(res).map(([on, n]) => { const p = on ? o : -1; if (on) o += n; return p; });
+  if (at[2] >= 0 && at[2] + 2 <= d.byteLength) { cadence = d.getUint16(at[2], true) / 2; cadenceAt = Date.now(); $('cad').textContent = Math.round(cadence); }
+  if (!hasCps && at[6] >= 0 && at[6] + 2 <= d.byteLength) onPower(d.getInt16(at[6], true));
+}
+function onPower(w) {
+  $('power').textContent = w;
+  if (commanded === null || commanded !== clamp(want) || Math.abs(w - commanded) > 10) { holdSince = 0; return; }
+  holdSince ||= Date.now();
+  if (Date.now() - holdSince > 10000 && !checks.held?.ok) check('held', true, commanded + ' W');
+}
+function onStatus(e) {
+  const d = e.target.value, op = d.getUint8(0);
+  if (op === 0xFF) { control = false; gen++; rampId++; draw(); msg('Another device took control of the trainer.', 'bad'); }
+  else if (op === 0x08 && d.byteLength >= 3) {
+    const w = d.getInt16(1, true);
+    if (!lastSent.some(x => x.v === w)) { rampId++; commanded = w; draw(); msg(`Something else set the trainer to ${w} W.`, 'warn'); }
+  } else log('Trainer status: ' + hex(d));
+}
+
+// ---- Connect ----
+function lost() {
+  gen++; rampId++; pending?.abort(new Error('disconnected'));
+  cp = null; control = false; commanded = null; cadence = null; cadenceAt = 0; holdSince = 0;
+  for (const k of ['power', 'cad']) $(k).textContent = '–';
+  draw(); msg('Disconnected. The trainer may keep its last target, so ease off.', 'warn');
+}
+async function listen(svc, uuid, fn) {
+  const c = await svc.getCharacteristic(uuid); c.addEventListener('characteristicvaluechanged', fn); await c.startNotifications(); return c;
+}
+async function connect() {
+  if (device?.gatt.connected) { $('connect').disabled = true; try { if (cp) await stop(); } finally { device.gatt.disconnect(); $('connect').disabled = false; } return; }
+  $('connect').disabled = true;
+  try {
+    msg('Choose your trainer in the list…');
+    const d = await bt.requestDevice({ filters: [{ services: [FTMS] }, { namePrefix: 'KICKR' }, { namePrefix: 'Wahoo' }], optionalServices: [FTMS, CPS] });
+    if (d !== device) d.addEventListener('gattserverdisconnected', lost);
+    device = d; chain = Promise.resolve(); range = { min: 0, max: CEILING };
+    msg('Connecting…');
+    const server = await d.gatt.connect(); check('conn', true, d.name);
+    let svc; try { svc = await server.getPrimaryService(FTMS); check('ftms', true); } catch (e) { check('ftms', false, e.message); throw new Error('This trainer does not offer FTMS over Bluetooth'); }
+    try { const v = await (await svc.getCharacteristic(0x2ACC)).readValue(); const on = !!(v.getUint32(4, true) >> 3 & 1); check('erg', on); log('Features: ' + hex(v)); } catch (e) { log('Features unreadable: ' + e.message); }
+    try { const v = await (await svc.getCharacteristic(0x2AD8)).readValue(); range = { min: v.getInt16(0, true), max: v.getInt16(2, true) }; log(`Trainer power range: ${range.min}–${range.max} W`); } catch (e) { log('Power range unreadable: ' + e.message); }
+    if (range.max < FLOOR || range.min > CEILING || range.min > range.max) throw new Error('Trainer reported an unusable power range');
+    try { await listen(svc, 0x2AD2, onBike); } catch (e) { log('Bike data unavailable: ' + e.message); }
+    try { await listen(svc, 0x2ADA, onStatus); } catch (e) { log('Status unavailable: ' + e.message); }
+    hasCps = false;
+    try { await listen(await server.getPrimaryService(CPS), 0x2A63, e => onPower(e.target.value.getInt16(2, true))); hasCps = true; } catch (e) { log('Power meter service unavailable: ' + e.message); }
+    cp = await listen(svc, 0x2AD9, onReply);
+    try { await queue([0x00], 'Request control'); control = true; check('ctl', true); } catch (e) { check('ctl', false, e.message); throw e; }
+    try { await queue([0x07], 'Start'); } catch (e) { log(e.message + ' (continuing)'); }
+    msg('Connected. Start pedaling, then set a target.');
+    try { await navigator.wakeLock?.request('screen'); } catch {}
+  } catch (e) { msg(e.name === 'NotFoundError' && !device?.gatt.connected ? 'No trainer chosen.' : e.message, 'bad'); }
+  finally { $('connect').disabled = false; draw(); }
+}
+
+// ---- Wiring ----
+$('connect').onclick = connect; $('set').onclick = setTarget; $('stop').onclick = stop;
+$('minus').onclick = () => { want = clamp(want - 10); draw(); };
+$('plus').onclick = () => { want = clamp(want + 10); draw(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && commanded !== null) { rampId++; log('Page hidden: climb paused'); } });
+$('copy').onclick = async () => {
+  const text = 'Trainer Test report\n' + Object.entries(CHECKS).map(([k, t]) => `${checks[k] ? (checks[k].ok ? 'PASS' : 'FAIL') : 'not run'}: ${t}${checks[k]?.note ? ' (' + checks[k].note + ')' : ''}`).join('\n') + '\n\n' + navigator.userAgent + '\n\n' + $('log').textContent;
+  try { await navigator.clipboard.writeText(text); msg('Report copied.'); }
+  catch { $('log').textContent = text; msg('Copy was blocked. Press and hold the text below to copy it.', 'warn'); }
+};
+$('speech').onclick = () => {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!R) return check('speech', false, 'not available in this browser');
+  const r = new R(); r.lang = 'en-US'; msg('Say something…');
+  r.onresult = e => { check('speech', true, `heard "${e.results[0][0].transcript}"`); msg('Heard you.'); };
+  r.onerror = e => { check('speech', false, e.error); msg('Speech check failed.'); };
+  try { r.start(); } catch (e) { check('speech', false, e.message); }
+};
+check('bt', !!bt?.requestDevice, bt?.requestDevice ? '' : 'open this page in Bluefy');
+if (!bt?.requestDevice) { $('connect').disabled = true; msg('This browser cannot use Bluetooth. Open this page in Bluefy.', 'bad'); }
+draw();
+</script>
+</body>
+</html>
