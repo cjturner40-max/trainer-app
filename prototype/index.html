@@ -44,6 +44,8 @@ h2{font-size:15px;font-weight:600;color:var(--dim);margin:22px 0 8px}
 .blk.sel{outline:2px solid var(--go)}
 .dot{width:10px;align-self:stretch;border-radius:5px;flex:none}
 .panel{background:var(--card);border-radius:18px;padding:6px 16px 14px;margin-top:10px;overflow:hidden}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.duo.one{grid-template-columns:1fr}.mini small{font-size:13px;font-weight:600;margin-left:2px}@media (max-width:374px){.duo:not(.one) .mini small{display:none}}
+.mini{grid-template-columns:46px 1fr 46px;gap:2px}.mini b{font-size:20px;white-space:nowrap}.one .mini{grid-template-columns:64px 1fr 64px}.one .mini b{font-size:26px}
 .link{color:#9bd0ff;font-weight:600;min-height:40px;text-align:left}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{min-height:46px;padding:4px 14px;background:var(--bg);border-radius:12px;font-weight:600}
@@ -108,11 +110,15 @@ const warm = dur => ({id:uid(), k:'warm', dur}), cool = dur => ({id:uid(), k:'co
 const setB = (z, sets, on, off, x = {}) => ({id:uid(), k:'set', z, sets, on, off, w:null, ...x});
 const HILL = {name:'Hill Rep', pct:1.025, lo:1, hi:1.05};
 const sugB = b => sugP(b.pct ?? Z(b.z).sug);
-const wB = b => clampW(b.w ?? sugB(b));
+// any block's watts field: w (target, or where a ramp ends), w0 (where a ramp starts), ow (recovery); null follows the suggestion
+const RAMPS = {warm:{w0:.45, w:.72}, cool:{w0:.6, w:.42}};
+const sugOf = (b, k) => k === 'ow' ? restW() : RAMPS[b.k] ? sugP(RAMPS[b.k][k]) : sugB(b);
+const valOf = (b, k) => clampW(b[k] ?? sugOf(b, k));
+const wB = b => valOf(b, 'w');
 const rangeB = b => [Math.round((b.lo ?? Z(b.z).lo) * S.ftp), Math.round((b.hi ?? Z(b.z).hi) * S.ftp)];
 const nameB = b => b.k === 'warm' ? 'Warm-up' : b.k === 'cool' ? 'Cool-down' : b.name || Z(b.z).name;
 const isSteady = b => b.sets === 1 && !b.off;
-const descB = b => b.k !== 'set' ? mins(b.dur) : isSteady(b) ? mins(b.on) : `${b.sets} × ${mins(b.on)}${b.off ? ` / ${mins(b.off)} easy` : ''}`;
+const descB = b => b.k !== 'set' ? mins(b.dur) : isSteady(b) ? mins(b.on) : `${b.sets} × ${mins(b.on)}${b.off ? ` / ${mins(b.off)} easy at ${valOf(b, 'ow')} W` : ''}`;
 const autoName = w => w.blocks.filter(b => b.k === 'set').map(b => `${nameB(b)} ${isSteady(b) ? num(b.on) : b.sets + '×' + num(b.on)}`).join(' + ') || 'New workout';
 const wName = w => w.name || autoName(w);
 const seeds = () => [
@@ -137,14 +143,14 @@ const restW = () => sugP(REST);
 function segsOf(w, effort = 0, pick = {}) {
   const out = [], bl = w.blocks;
   bl.forEach((b, n) => {
-    if (b.k === 'warm') return out.push({type:'warm', z:'Z2', name:'Warm-up', dur:b.dur, w0:sugP(.45), w:sugP(.72), g:b.id});
-    if (b.k === 'cool') return out.push({type:'cool', z:'Z1', name:'Cool-down', dur:b.dur, w0:sugP(.6), w:sugP(.42), g:b.id});
+    if (b.k === 'warm') return out.push({type:'warm', z:'Z2', name:'Warm-up', dur:b.dur, w0:valOf(b, 'w0'), w:valOf(b, 'w'), g:b.id});
+    if (b.k === 'cool') return out.push({type:'cool', z:'Z1', name:'Cool-down', dur:b.dur, w0:valOf(b, 'w0'), w:valOf(b, 'w'), g:b.id});
     const base = {z:b.z, name:nameB(b), g:b.id, b:b.id, w:clampW((pick[b.id] ?? wB(b)) + effort), sug:sugB(b) + effort};
     if (isSteady(b)) return out.push({...base, type:'steady', dur:b.on});
     const last = !bl[n + 1] || bl[n + 1].k === 'cool';
     for (let i = 1; i <= b.sets; i++) {
-      out.push({...base, type:'work', dur:b.on, rep:i, off:b.off});
-      if (b.off && !(last && i === b.sets)) out.push({type:'rest', z:'Z1', name:'Recovery', g:b.id, dur:b.off, w:restW(), rep:i});
+      out.push({...base, type:'work', dur:b.on, rep:i, off:b.off, ow:valOf(b, 'ow')});
+      if (b.off && !(last && i === b.sets)) out.push({type:'rest', z:'Z1', name:'Recovery', g:b.id, dur:b.off, w:valOf(b, 'ow'), rep:i});
     }
   });
   return out.filter(s => s.dur > 0);
@@ -190,7 +196,7 @@ const afterRep = () => {                              // first slot after this r
 };
 function insertWork(j, work, off) {
   const prev = R.segs[j - 1], next = R.segs[j], add = [];
-  const rest = g => ({type:'rest', z:'Z1', name:'Recovery', g, dur:off, w:restW(), added:true});
+  const rest = g => ({type:'rest', z:'Z1', name:'Recovery', g, dur:off, w:work.ow ?? restW(), added:true});
   if (prev?.type === 'work' && off) add.push(rest(work.g));
   add.push(work);
   if (off && next && next.type !== 'cool') add.push(rest(work.g));
@@ -279,9 +285,12 @@ function rideAsWorkout() {                            // rebuild blocks from wha
     const dur = n === R.i && !(R.done && R.e >= s.dur) && s.dur === Infinity ? R.e : Math.min(s.dur, 86400);
     const prev = out[out.length - 1];
     if (dur < 10) return;
-    if (s.type === 'warm') return out.push(warm(dur));
-    if (s.type === 'cool') return out.push(cool(dur));
-    if (s.type === 'rest') { if (prev?.k === 'set') prev.off = prev.off || dur; return; }
+    if (s.type === 'warm' || s.type === 'cool') {
+      const r = s.type === 'warm' ? warm(dur) : cool(dur);
+      for (const k of ['w0', 'w']) if (s[k] !== sugOf(r, k)) r[k] = s[k];
+      return out.push(r);
+    }
+    if (s.type === 'rest') { if (prev?.k === 'set' && !prev.off) { prev.off = dur; if (s.w !== restW()) prev.ow = s.w; } return; }
     const b = setB(s.z, 1, dur, 0, {w:s.w === s.sug ? null : s.w, name:s.type === 'base' ? undefined : s.name});
     const src = R.src?.blocks.find(x => x.id === s.b); if (src?.pct) Object.assign(b, {pct:src.pct, lo:src.lo, hi:src.hi});
     if (s.added && s.name === HILL.name) Object.assign(b, HILL);
@@ -290,7 +299,7 @@ function rideAsWorkout() {                            // rebuild blocks from wha
   });
   const m = [];
   out.forEach((b, n) => {
-    const p = m[m.length - 1], sameRep = p?.k === 'set' && b.k === 'set' && p.z === b.z && p.on === b.on && p.w === b.w && p.name === b.name;
+    const p = m[m.length - 1], sameRep = p?.k === 'set' && b.k === 'set' && p.z === b.z && p.on === b.on && p.w === b.w && p.name === b.name && (p.ow === b.ow || !b.off);
     const tail = !out[n + 1] || out[n + 1].k === 'cool';
     if (sameRep && (p.off === b.off || (tail && !b.off && p.off))) p.sets++; else m.push(b);
   });
@@ -340,15 +349,16 @@ const PAGES = {
   build() {
     const w = B.w, b = w.blocks.find(x => x.id === B.sel);
     const tiles = (l, k, arr, f) => `<div class="lab"><span>${l}</span></div><div class="tiles">${[...new Set([...arr, b[k]])].sort((p, q) => p - q).map(v => `<button class="tile ${b[k] === v ? 'on' : ''}" data-a="val" data-k="${k}" data-v="${v}">${f(v)}</button>`).join('')}</div>`;
+    const step = (l, k, hint) => { const v = valOf(b, k), sg = sugOf(b, k); return `<div><div class="lab"><span>${l}</span></div><div class="step mini"><button data-a="bw" data-k="${k}" data-v="-5" aria-label="${l}: 5 watts less">−</button><b>${v}<small>W</small></b><button data-a="bw" data-k="${k}" data-v="5" aria-label="${l}: 5 watts more">+</button></div>${v !== sg ? `<button class="link small" data-a="sug" data-k="${k}">Use suggested ${sg}</button>` : `<div class="dim small" style="padding-top:9px;min-height:40px">${hint || 'Suggested'}</div>`}</div>`; };
+    const rmB = '<button class="link" style="color:#ff9a92" data-a="rm">Remove</button>';
     let panel = '';
     if (b?.k === 'set') {
-      const [lo, hi] = rangeB(b), sg = sugB(b);
+      const [lo, hi] = rangeB(b);
       panel = `<div class="panel">${tiles('Sets', 'sets', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], v => v)}${tiles('Minutes on', 'on', [30, 60, 120, 180, 240, 300, 480, 600, 900, 1200, 1800, 2400, 3600, 5400, 7200], num)}${tiles('Minutes easy between', 'off', [0, 30, 60, 90, 120, 150, 180, 240, 300, 480], v => v ? num(v) : 'none')}
-      <div class="lab"><span>Target</span><span>${b.z} is ${lo}–${hi} W</span></div><div class="step"><button data-a="bw" data-v="-5" aria-label="5 watts less">−</button><b>${wB(b)} W</b><button data-a="bw" data-v="5" aria-label="5 watts more">+</button></div>
-      <div class="row between" style="margin-top:6px">${wB(b) !== sg ? `<button class="link" data-a="sug">Use suggested ${sg} W</button>` : '<span class="dim small">Suggested from your FTP</span>'}<button class="link" style="color:#ff9a92" data-a="rm">Remove</button></div></div>`;
-    } else if (b) panel = `<div class="panel">${tiles(nameB(b) + ' minutes', 'dur', [300, 600, 900, 1200, 1800], num)}<button class="link" style="color:#ff9a92;margin-top:6px" data-a="rm">Remove</button></div>`;
+      <div class="duo ${b.off ? '' : 'one'}">${step('Target', 'w', `${b.z} is ${lo}–${hi} W`)}${b.off ? step('Recovery', 'ow') : ''}</div>${rmB}</div>`;
+    } else if (b) panel = `<div class="panel">${tiles(nameB(b) + ' minutes', 'dur', [300, 600, 900, 1200, 1800], num)}<div class="duo">${step('Start', 'w0')}${step('End', 'w')}</div>${rmB}</div>`;
     return `<div class="top"><button class="back" data-a="home">‹ Back</button><input class="name" id="nm" value="${esc(w.name)}" placeholder="${esc(autoName(w))}" aria-label="Workout name" maxlength="40"><span class="dim small" style="white-space:nowrap">${mins(Math.round(total(segsOf(w)) / 60) * 60)}</span></div><div style="margin:4px 0 6px">${profile(segsOf(w), 46)}</div><div class="scroll">
-    ${w.blocks.map(x => `<button class="blk ${x.id === B.sel ? 'sel' : ''}" data-a="sel" data-id="${x.id}"><span class="dot" style="background:${x.k === 'set' ? Z(x.z).c : '#4a545c'}"></span><span style="flex:1"><b>${esc(nameB(x))}</b><br><span class="dim small">${descB(x)}</span></span>${x.k === 'set' ? `<b>${wB(x)} W</b>` : ''}</button>`).join('')}${panel}${B.isNew || b ? '' : '<button class="link" style="color:#ff9a92;margin-top:10px" data-a="del">Delete workout</button>'}</div>
+    ${w.blocks.map(x => `<button class="blk ${x.id === B.sel ? 'sel' : ''}" data-a="sel" data-id="${x.id}"><span class="dot" style="background:${x.k === 'set' ? Z(x.z).c : '#4a545c'}"></span><span style="flex:1"><b>${esc(nameB(x))}</b><br><span class="dim small">${descB(x)}</span></span>${x.k === 'set' ? `<b>${wB(x)} W</b>` : `<b>${valOf(x, 'w0')} → ${valOf(x, 'w')} W</b>`}</button>${x.id === B.sel ? panel : ''}`).join('')}${B.isNew || b ? '' : '<button class="link" style="color:#ff9a92;margin-top:10px" data-a="del">Delete workout</button>'}</div>
     <div style="padding-top:8px"><div class="dim small" style="margin-bottom:6px">Tap a zone to add it</div><div class="zones">${ZONES.map(z => `<button class="zone" style="background:${z.c}" data-a="zone" data-v="${z.id}">${z.name}<small>${sugP(z.sug)} W</small></button>`).join('')}<button class="zone" style="background:${Z('Z5').c}" data-a="zone" data-v="hill">Hill Rep<small>${sugP(HILL.pct)} W</small></button></div></div>
     <div class="foot"><button class="btn" data-a="save">Save</button><button class="btn go" data-a="rideDraft" ${w.blocks.some(x => x.k === 'set') ? '' : 'disabled'}>Ride</button></div>`;
   },
@@ -426,6 +436,7 @@ function loop() {
   paint();
 }
 /* ---------- taps ---------- */
+const showPanel = () => { const p = app.querySelector('.panel'); p?.scrollIntoView({block: p.offsetHeight + 60 > p.closest('.scroll').clientHeight ? 'start' : 'nearest'}); };
 const touch = () => { B.dirty = true; };
 const T = {
   home: () => go('home'), hush() { S.hush = S.hist.length; save(); draw(); }, reach(v) { S.reach = v; save(); draw(); },
@@ -439,12 +450,12 @@ const T = {
   editDraft() { const s = S.workouts.some(w => w.id === G.w.id); B = {w:copy(G.w), sel:null, isNew:!s, dirty:!G.wid}; go('build'); },
   zone(v) {
     const z = Z(v), b = v === 'hill' ? setB('Z5', 3, 600, 300, HILL) : setB(v, ...z.d), bl = B.w.blocks, n = bl.findIndex(x => x.k === 'cool');
-    bl.splice(n < 0 ? bl.length : n, 0, b); B.sel = b.id; touch(); V.center = true; draw(); const p = app.querySelector('.panel'); p?.scrollIntoView({block:'end'});
+    bl.splice(n < 0 ? bl.length : n, 0, b); B.sel = b.id; touch(); V.center = true; draw(); showPanel();
   },
-  sel(_, id) { B.sel = B.sel === id ? null : id; V.center = true; draw(); },
+  sel(_, id) { B.sel = B.sel === id ? null : id; V.center = true; draw(); showPanel(); },
   val(v, _, k) { B.w.blocks.find(x => x.id === B.sel)[k] = +v; touch(); draw(); },
-  bw(v) { const b = B.w.blocks.find(x => x.id === B.sel), n = clampW(wB(b) + +v); if (n === wB(b)) return msg(+v > 0 ? `Max target is ${S.max} W` : `Min target is ${FLOOR} W`); b.w = n === sugB(b) ? null : n; touch(); draw(); },
-  sug() { B.w.blocks.find(x => x.id === B.sel).w = null; touch(); draw(); },
+  bw(v, _, k) { const b = B.w.blocks.find(x => x.id === B.sel), n = clampW(valOf(b, k) + +v); if (n === valOf(b, k)) return msg(+v > 0 ? `Max target is ${S.max} W` : `Min target is ${FLOOR} W`); b[k] = n === sugOf(b, k) ? null : n; touch(); draw(); },
+  sug(v, _, k) { B.w.blocks.find(x => x.id === B.sel)[k] = null; touch(); draw(); },
   rm() { B.w.blocks = B.w.blocks.filter(x => x.id !== B.sel); B.sel = null; touch(); draw(); },
   del() { S.workouts = S.workouts.filter(w => w.id !== B.w.id); save(); go('home'); },
   save() { if (!B.w.blocks.some(b => b.k === 'set')) return msg('Tap a zone first'); store(B.w); B.dirty = false; B.isNew = false; go('home'); msg('Saved'); },
