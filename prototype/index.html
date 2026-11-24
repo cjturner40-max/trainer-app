@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trainer prototype</title>
+<style>
+:root{--bg:#0f1214;--card:#191e22;--line:#2b3238;--ink:#f3f5f6;--dim:#9aa5ad;--go:#e9eef0;--stop:#c9302a;--dark:#0f1214}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.35 -apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;border-radius:14px;cursor:pointer;touch-action:manipulation;padding:0}
+button:disabled{opacity:.4}
+button:focus-visible,input:focus-visible{outline:3px solid #7fc4ff;outline-offset:2px}
+#app{max-width:430px;height:100dvh;margin:0 auto;display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom));position:relative;overflow:hidden}
+.scroll{flex:1;min-height:0;overflow-y:auto;margin:0 -16px;padding:0 16px 12px}
+h1{font-size:28px;font-weight:700;letter-spacing:-.02em;margin:0}
+h2{font-size:15px;font-weight:600;color:var(--dim);margin:22px 0 8px}
+.row{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}
+.dim{color:var(--dim)}.small{font-size:14px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;margin-bottom:4px}
+.pill{background:var(--card);border-radius:99px;padding:11px 16px;font-weight:600;font-size:15px}
+.back{min-width:44px;min-height:44px;font-size:17px;color:var(--dim);text-align:left}
+.card{background:var(--card);border-radius:18px;padding:16px;display:block;width:100%;text-align:left}
+.card.row{display:flex}
+.card+.card{margin-top:10px}
+.prof{display:block;width:100%;border-radius:6px}
+.btn{min-height:60px;background:var(--card);font-weight:600;font-size:17px;flex:1;padding:0 8px}
+.btn.go{background:var(--go);color:var(--dark)}
+.btn.stop{background:var(--stop);color:#fff}
+.foot{display:flex;gap:10px;padding-top:10px}
+.zones{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.zone{min-height:58px;color:var(--dark);font-weight:700;font-size:14px;line-height:1.15;border-radius:12px;padding:4px 2px}
+.zone small{display:block;font-weight:600;font-size:13px}
+.tiles{display:flex;gap:6px;overflow-x:auto;margin:0 -16px;padding:2px 16px;scrollbar-width:none}
+.tiles::-webkit-scrollbar{display:none}
+.tile{flex:none;min-width:48px;height:46px;padding:0 10px;background:var(--bg);border-radius:12px;font-weight:600}
+.tile.on{background:var(--go);color:var(--dark)}
+.lab{font-size:14px;color:var(--dim);margin:10px 0 5px;display:flex;justify-content:space-between;gap:8px}
+.step{display:grid;grid-template-columns:64px 1fr 64px;gap:8px;align-items:center;text-align:center}
+.step button{height:52px;background:var(--bg);font-size:24px;font-weight:600}
+.step b{font-size:26px}
+.blk{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;text-align:left;padding:8px 12px;border-radius:12px;background:var(--card);margin-top:6px}
+.blk.sel{outline:2px solid var(--go)}
+.dot{width:10px;align-self:stretch;border-radius:5px;flex:none}
+.panel{background:var(--card);border-radius:18px;padding:6px 16px 14px;margin-top:10px;overflow:hidden}
+.link{color:#9bd0ff;font-weight:600;min-height:40px;text-align:left}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:46px;padding:4px 14px;background:var(--bg);border-radius:12px;font-weight:600}
+.chip.on{background:var(--go);color:var(--dark)}
+.three{display:grid;grid-template-columns:1.2fr 1fr 1.2fr}.three .chip{padding:4px;font-size:15px}
+.name{background:none;border:0;border-bottom:1px solid var(--line);width:100%;font-size:18px;font-weight:700;padding:6px 0;border-radius:0;min-width:0;flex:1}
+.proto{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim);border:1px dashed #4a545c;border-radius:10px;padding:3px 4px 3px 10px;margin-bottom:6px}
+.proto span{flex:1}.proto button{min-height:32px;padding:0 10px;border-radius:8px;background:var(--card)}
+.proto button.on{background:#4a545c}
+.stage{flex:1;min-height:0;border-radius:24px;color:var(--dark);padding:12px 18px;display:flex;flex-direction:column;justify-content:space-between;margin-top:8px;transition:background .3s;overflow:hidden}
+.stage .lbl{font-size:20px;font-weight:700}
+.tgt{font-size:clamp(64px,15.5dvh,132px);font-weight:700;line-height:.92;letter-spacing:-.05em}
+.tgt small{font-size:.3em;letter-spacing:0;margin-left:.12em}
+.act{font-size:17px;font-weight:600}
+.cd{font-size:clamp(44px,9dvh,78px);font-weight:700;line-height:1;letter-spacing:-.03em}
+.nx{font-size:17px;font-weight:600;border-top:2px solid #0003;padding-top:8px}
+.undo{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;font-weight:600}
+.undo button{min-height:40px;padding:0 18px;background:#2f5f86;border-radius:10px}
+.pm{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pm button{height:clamp(58px,9.5dvh,80px);background:var(--card);font-size:28px;font-weight:700}
+.ctx{display:flex;gap:10px;margin:10px 0}
+.ctx .btn{min-height:56px;font-size:16px;line-height:1.15}
+.shade{position:absolute;inset:0;background:#000a;display:flex;align-items:flex-end;z-index:5}
+.sheet{background:#20262b;border-radius:24px 24px 0 0;width:100%;max-height:92%;overflow-y:auto;padding:20px 16px max(20px,env(safe-area-inset-bottom))}
+.sheet .card,.sheet .chip,.sheet .btn:not(.go):not(.stop){background:#2d353b}.sheet .chip.on{background:var(--go)}
+.sheet .step button{background:#2d353b}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.stats div{background:var(--card);border-radius:14px;padding:12px}.stats b{display:block;font-size:24px}
+.msg{position:absolute;left:16px;right:16px;bottom:100px;background:#39444c;border-radius:12px;padding:12px 16px;font-weight:600;z-index:9;text-align:center}
+@media (max-height:680px){#rP svg{height:30px}.stage{padding:8px 16px;border-radius:18px}.stage .lbl,.nx{font-size:16px}.tgt{font-size:11.5dvh}.act{font-size:15px}.cd{font-size:40px}.nx{padding-top:4px}.undo{height:44px}.ctx{margin:8px 0}}
+@media (prefers-reduced-motion:reduce){.stage{transition:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+/* ---------- zones, formatting ---------- */
+const ZONES = [
+  {id:'Z1',name:'Recovery',  lo:0,   hi:.55, sug:.50, c:'#97a3ab', d:[1,600,0]},
+  {id:'Z2',name:'Endurance', lo:.55, hi:.75, sug:.70, c:'#62aef0', d:[1,3600,0]},
+  {id:'Z3',name:'Tempo',     lo:.76, hi:.87, sug:.815,c:'#4cc29a', d:[3,1200,150]},
+  {id:'Z4',name:'Sweet Spot',lo:.88, hi:.94, sug:.91, c:'#e9c94f', d:[3,900,150]},
+  {id:'Z5',name:'Threshold', lo:.95, hi:1.05,sug:1.0, c:'#f39a4a', d:[4,600,300]},
+  {id:'Z6',name:'VO2 Max',   lo:1.06,hi:1.20,sug:1.13,c:'#f47a70', d:[5,300,150]},
+  {id:'Z7',name:'Anaerobic', lo:1.20,hi:1.5, sug:1.30,c:'#c58cec', d:[6,60,180]}];
+const Z = id => ZONES.find(z => z.id === id);
+const FLOOR = 50, RAMP = 10, REST = .5;             // W, W per second, recovery share of FTP
+const r5 = w => Math.round(w / 5) * 5;
+const clampW = w => Math.max(FLOOR, Math.min(S.max, Math.round(w)));
+const sugP = p => clampW(r5(p * S.ftp));
+const fmt = s => { s = Math.max(0, Math.round(s)); const h = s / 3600 | 0, m = (s % 3600) / 60 | 0, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const mins = s => s % 60 ? (s < 60 ? s + ' s' : fmt(s)) : s / 60 + ' min';
+const num = s => s < 60 ? s + 's' : String(s / 60);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const copy = o => structuredClone(o);
+
+/* ---------- blocks and workouts ---------- */
+// set block: w = watts the rider chose, or null to follow the FTP suggestion
+const warm = dur => ({id:uid(), k:'warm', dur}), cool = dur => ({id:uid(), k:'cool', dur});
+const setB = (z, sets, on, off, x = {}) => ({id:uid(), k:'set', z, sets, on, off, w:null, ...x});
+const HILL = {name:'Hill Rep', pct:1.025, lo:1, hi:1.05};
+const sugB = b => sugP(b.pct ?? Z(b.z).sug);
+const wB = b => clampW(b.w ?? sugB(b));
+const rangeB = b => [Math.round((b.lo ?? Z(b.z).lo) * S.ftp), Math.round((b.hi ?? Z(b.z).hi) * S.ftp)];
+const nameB = b => b.k === 'warm' ? 'Warm-up' : b.k === 'cool' ? 'Cool-down' : b.name || Z(b.z).name;
+const isSteady = b => b.sets === 1 && !b.off;
+const descB = b => b.k !== 'set' ? mins(b.dur) : isSteady(b) ? mins(b.on) : `${b.sets} × ${mins(b.on)}${b.off ? ` / ${mins(b.off)} easy` : ''}`;
+const autoName = w => w.blocks.filter(b => b.k === 'set').map(b => `${nameB(b)} ${isSteady(b) ? num(b.on) : b.sets + '×' + num(b.on)}`).join(' + ') || 'New workout';
+const wName = w => w.name || autoName(w);
+const seeds = () => [
+  {id:uid(), name:'Hill Reps', blocks:[warm(1800), setB('Z5', 3, 600, 300, HILL), cool(1800)]},
+  {id:uid(), name:'Sweet Spot', blocks:[warm(900), setB('Z4', 3, 600, 300, {pct:.905, lo:.84, hi:.97}), cool(900)]},
+  {id:uid(), name:'Steady State', blocks:[warm(1800), setB('Z5', 1, 2400, 0, {name:'Steady State', pct:.975, lo:.96, hi:.99}), cool(1800)]},
+  {id:uid(), name:'VO2 5×5', blocks:[warm(600), setB('Z6', 5, 300, 150), cool(600)]}];
+const KEY = 'trainer-proto-1';
+const fresh = () => ({ftp:214, max:320, reach:'current', workouts:seeds(), lastId:null, free:{w:null}, hist:[], hush:0});
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch {}
+S = S || fresh();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const retest = () => {
+  const h = S.hist.slice(-3); if (h.length < 3 || S.hist.length <= S.hush) return null;
+  const up = h.every(x => x.d >= 5), dn = h.every(x => x.d <= -5);
+  return up || dn ? Math.round(h.reduce((a, x) => a + x.d, 0) / 3) : null;
+};
+
+/* ---------- flatten a workout into segments ---------- */
+const restW = () => sugP(REST);
+function segsOf(w, effort = 0, pick = {}) {
+  const out = [], bl = w.blocks;
+  bl.forEach((b, n) => {
+    if (b.k === 'warm') return out.push({type:'warm', z:'Z2', name:'Warm-up', dur:b.dur, w0:sugP(.45), w:sugP(.72), g:b.id});
+    if (b.k === 'cool') return out.push({type:'cool', z:'Z1', name:'Cool-down', dur:b.dur, w0:sugP(.6), w:sugP(.42), g:b.id});
+    const base = {z:b.z, name:nameB(b), g:b.id, b:b.id, w:clampW((pick[b.id] ?? wB(b)) + effort), sug:sugB(b) + effort};
+    if (isSteady(b)) return out.push({...base, type:'steady', dur:b.on});
+    const last = !bl[n + 1] || bl[n + 1].k === 'cool';
+    for (let i = 1; i <= b.sets; i++) {
+      out.push({...base, type:'work', dur:b.on, rep:i, off:b.off});
+      if (b.off && !(last && i === b.sets)) out.push({type:'rest', z:'Z1', name:'Recovery', g:b.id, dur:b.off, w:restW(), rep:i});
+    }
+  });
+  return out.filter(s => s.dur > 0);
+}
+const total = segs => segs.reduce((a, s) => a + s.dur, 0);
+const segW = (s, e) => s.w0 == null ? s.w : Math.round(s.w0 + (s.w - s.w0) * Math.min(1, e / s.dur));
+
+/* ---------- ride engine: every change goes through act() ---------- */
+let R = null;
+function startRide(title, segs, x = {}) {
+  segs = copy(segs);
+  R = {title, segs, plan:copy(segs), i:0, e:0, t:0, out:FLOOR, act:FLOOR, cad:86, paused:false, stopped:false, done:false, log:[], changes:[], undo:null, speed:1, note:'', ...x};
+}
+const cur = () => R.segs[R.i];
+const targetNow = () => clampW(segW(cur(), R.e));
+function forward() {                                  // one second of plan time, no recording
+  R.e++; R.t++;
+  if (R.e >= cur().dur) { if (R.i + 1 >= R.segs.length) { R.done = true; return; } R.i++; R.e = 0; }
+}
+function tick() {                                     // one second on the fake trainer
+  if (R.done) return;
+  const want = R.stopped ? 0 : R.paused ? FLOOR : targetNow();
+  R.out = want > R.out ? Math.min(want, R.out + RAMP) : want;   // up gradually, down at once
+  R.act += ((R.stopped ? 80 : R.out) - R.act) * .45;
+  R.cad = 86 + Math.round(Math.random() * 4 - 2);
+  if (R.paused || R.stopped) return;
+  const s = cur();
+  R.log.push({t:R.t, w:targetNow(), a:Math.max(0, Math.round(R.act + Math.random() * 6 - 3)), type:s.type, z:s.z, b:s.b, sug:s.sug});
+  forward();
+}
+const groupAt = g => R.segs.filter(s => s.g === g && s.type === 'work');
+const label = s => {
+  if (s.type === 'base') return 'Free ride';
+  if (s.type === 'rest') return 'Recovery';
+  if (s.type !== 'work') return s.name;
+  const reps = groupAt(s.g); return reps.length > 1 ? `${s.name} ${reps.indexOf(s) + 1} of ${reps.length}` : s.name;
+};
+const afterRep = () => {                              // first slot after this rep, its recovery and anything already queued
+  let j = R.i + 1;
+  if (cur().type === 'work' && R.segs[j]?.type === 'rest') j++;
+  if (cur().type === 'base' || cur().type === 'steady') while (R.segs[j]?.added) j++;
+  return j;
+};
+function insertWork(j, work, off) {
+  const prev = R.segs[j - 1], next = R.segs[j], add = [];
+  const rest = g => ({type:'rest', z:'Z1', name:'Recovery', g, dur:off, w:restW(), added:true});
+  if (prev?.type === 'work' && off) add.push(rest(work.g));
+  add.push(work);
+  if (off && next && next.type !== 'cool') add.push(rest(work.g));
+  R.segs.splice(j, 0, ...add);
+}
+const A = {
+  watts({d}) {
+    const s = cur(); let hit = [s], where = label(s);
+    if (s.type === 'base') hit = R.segs.filter((x, n) => n >= R.i && x.type === 'base');
+    else if (s.type === 'steady') hit = R.segs.filter((x, n) => n >= R.i && x.g === s.g && x.type === 'steady');
+    else if ((s.type === 'work' || s.type === 'rest') && S.reach === 'remaining') {
+      hit = R.segs.filter((x, n) => n >= R.i && x.g === s.g && x.type === s.type);
+      if (hit.length > 1) where = `${where} and later`;
+    }
+    let moved = false;
+    hit.forEach(x => { const n = clampW(x.w + d); if (n !== x.w) moved = true; x.w = n; if (x.w0 != null) x.w0 = clampW(x.w0 + d); });
+    if (!moved) return {no: d > 0 ? `Max target is ${S.max} W` : `Min target is ${FLOOR} W`};
+    return `${d > 0 ? '+' : '−'}${Math.abs(d)} W · ${s.type === 'base' ? 'baseline' : where}`;
+  },
+  extend({s: sec}) { cur().dur += sec; return `+${mins(sec)} · ${label(cur())}`; },
+  skip() {
+    const s = cur(), l = label(s);
+    if (R.i + 1 >= R.segs.length) return {no:'This is the last part. Use STOP to finish.'};
+    s.dur = R.e; R.i++; R.e = 0; return s.type === 'rest' || s.type === 'base' ? `Started ${label(cur())}` : `Skipped ${l}`;
+  },
+  add({blk, when}) {
+    const s = cur(), g = uid(), now = s.type === 'base' || s.type === 'steady';
+    const work = {type:'work', z:blk.z, name:nameB(blk), g, w:wB(blk), sug:sugB(blk), dur:blk.on, rep:1, off:blk.off, added:true};
+    if (now && s.dur - R.e > when && !R.segs[R.i + 1]?.added) {
+      const rest = {...copy(s), dur:s.dur - R.e - when};
+      s.dur = R.e + when;
+      R.segs.splice(R.i + 1, 0, rest);
+      insertWork(R.i + 1, work, blk.off);
+      if (when === 0) { R.i++; R.e = 0; }
+      return `${work.name} ${when ? 'in ' + mins(when) : 'now'}`;
+    }
+    insertWork(afterRep(), work, blk.off);
+    return `${work.name} added next`;
+  },
+  another() {
+    const s = cur(), reps = groupAt(s.g), l = reps[reps.length - 1];
+    let j = R.segs.indexOf(l) + 1; if (R.segs[j]?.type === 'rest' && R.segs[j].g === s.g) j++;
+    insertWork(j, {...copy(l), rep:l.rep + 1, added:true}, l.off ?? 0);
+    return `Added ${l.name} ${reps.length + 1}`;
+  },
+  cooldown() {
+    cur().dur = R.e; R.segs.splice(R.i + 1, Infinity, {type:'cool', z:'Z1', name:'Cool-down', dur:600, w0:sugP(.6), w:sugP(.42), g:uid()});
+    R.i++; R.e = 0; return 'Started cool-down';
+  },
+  pause() { R.paused = !R.paused; }, stop() { R.stopped = true; R.out = 0; }, resume() { R.stopped = false; R.paused = false; R.out = FLOOR; },
+};
+function act(name, arg = {}) {
+  if (!R || R.done) return;
+  if (name === 'undo') {
+    const u = R.undo; if (!u) return;
+    const late = R.t - u.t;
+    Object.assign(R, {segs:u.segs, i:u.i, e:u.e, t:u.t, undo:null, note:'Undone', noteAt:performance.now()}); R.changes.pop();
+    for (let n = 0; n < late && !R.done; n++) forward();
+    return;
+  }
+  const snap = {segs:copy(R.segs), i:R.i, e:R.e, t:R.t}, res = A[name](arg);
+  if (!res) return;
+  if (res.no) { R.note = res.no; R.noteAt = performance.now(); return; }
+  R.undo = {...snap, at:performance.now()}; R.note = res; R.noteAt = performance.now();
+  R.changes.push(`${fmt(R.t)}  ${res}`);
+}
+
+/* ---------- after the ride ---------- */
+function finish() {
+  R.done = true;
+  const by = {};
+  R.log.forEach(l => { if (l.b && l.type !== 'rest') { const o = by[l.b] ||= {}; o[l.w] = (o[l.w] || 0) + 1; } });
+  const last = {};                                    // the watts ridden for the most time in each block
+  for (const b in by) last[b] = +Object.entries(by[b]).sort((p, q) => q[1] - p[1])[0][0];
+  const w = S.workouts.find(x => x.id === R.wid);
+  if (w && Object.keys(last).length) w.last = {...w.last, ...last};
+  if (w) S.lastId = w.id;
+  if (R.free) { const b = R.log.filter(l => l.type === 'base'); if (b.length) S.free.w = b[b.length - 1].w; }
+  const eff = R.log.filter(l => l.sug != null);
+  if (eff.length >= 300) S.hist.push({d:eff.reduce((a, l) => a + l.w - l.sug, 0) / eff.length, name:R.title});
+  save(); go('summary');
+}
+function rideAsWorkout() {                            // rebuild blocks from what was actually ridden
+  const out = [];
+  R.segs.slice(0, R.i + 1).forEach((s, n) => {
+    const dur = n === R.i && !(R.done && R.e >= s.dur) && s.dur === Infinity ? R.e : Math.min(s.dur, 86400);
+    const prev = out[out.length - 1];
+    if (dur < 10) return;
+    if (s.type === 'warm') return out.push(warm(dur));
+    if (s.type === 'cool') return out.push(cool(dur));
+    if (s.type === 'rest') { if (prev?.k === 'set') prev.off = prev.off || dur; return; }
+    const b = setB(s.z, 1, dur, 0, {w:s.w === s.sug ? null : s.w, name:s.type === 'base' ? undefined : s.name});
+    const src = R.src?.blocks.find(x => x.id === s.b); if (src?.pct) Object.assign(b, {pct:src.pct, lo:src.lo, hi:src.hi});
+    if (s.added && s.name === HILL.name) Object.assign(b, HILL);
+    if (s.type === 'work') b.off = 0;
+    out.push(b);
+  });
+  const m = [];
+  out.forEach((b, n) => {
+    const p = m[m.length - 1], sameRep = p?.k === 'set' && b.k === 'set' && p.z === b.z && p.on === b.on && p.w === b.w && p.name === b.name;
+    const tail = !out[n + 1] || out[n + 1].k === 'cool';
+    if (sameRep && (p.off === b.off || (tail && !b.off && p.off))) p.sets++; else m.push(b);
+  });
+  return {id:uid(), name:'', blocks:m};
+}
+
+/* ---------- drawing ---------- */
+function profile(segs, h = 48, at = null, line = null) {
+  const list = segs.map(s => ({...s})), top = Math.max(S.ftp * 1.2, ...list.map(s => Math.max(s.w, s.w0 || 0)));
+  if (at) list.forEach((s, n) => { if (s.dur === Infinity) s.dur = n === at.i ? Math.max(1200, at.e + 600) : 600; });
+  const T = Math.max(1, total(list), line?.length ? line[line.length - 1].t : 0), y = w => (h - w / top * h).toFixed(1);
+  let x = 0, g = '', mark = 0;
+  list.forEach((s, n) => {
+    const x2 = x + s.dur; if (at && n === at.i) mark = x + at.e;
+    const gap = Math.min(T / 400, s.dur * .2);
+    g += `<polygon points="${x},${h} ${x},${y(s.w0 ?? s.w)} ${x2 - gap},${y(s.w)} ${x2 - gap},${h}" fill="${Z(s.z).c}" ${at && n < at.i ? 'opacity=".4"' : line ? 'opacity=".55"' : ''}/>`;
+    x = x2;
+  });
+  if (line?.length) { const st = Math.max(1, line.length / 300 | 0); g += `<polyline fill="none" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke" points="${line.filter((_, n) => n % st === 0).map(l => `${l.t},${y(Math.min(top, l.a))}`).join(' ')}"/>`; }
+  if (at) g += `<rect x="${mark - T / 250}" y="0" width="${T / 125}" height="${h}" fill="#fff"/>`;
+  return `<svg class="prof" viewBox="0 0 ${T} ${h}" height="${h}" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`;
+}
+const app = document.getElementById('app');
+let V = {page:'home'}, B = null, G = null, sheet = null, timer = 0, lastMs = 0, carry = 0, ctxKey = '', ctxAt = 0;
+function go(page) { V.page = page; sheet = null; clearInterval(timer); draw(); if (page === 'ride') { lastMs = performance.now(); carry = 0; timer = setInterval(loop, 100); } }
+function msg(t) { document.querySelector('.msg')?.remove(); const d = document.createElement('div'); d.className = 'msg'; d.setAttribute('role', 'status'); d.textContent = t; app.append(d); setTimeout(() => d.remove(), 2600); }
+function draw() {
+  const top = app.querySelector('.scroll')?.scrollTop || 0, tiles = [...app.querySelectorAll('.tiles')].map(t => t.scrollLeft), same = V.drawn === V.page;
+  app.innerHTML = PAGES[V.page]() + (sheet ? `<div class="shade" data-a="close"><div class="sheet" role="dialog" aria-modal="true">${SHEETS[sheet]()}</div></div>` : '');
+  V.drawn = V.page;
+  if (same) { const s = app.querySelector('.scroll'); if (s) s.scrollTop = top; }
+  app.querySelectorAll('.tiles').forEach((t, n) => { if (same && tiles[n] != null && !V.center) t.scrollLeft = tiles[n]; else { const o = t.querySelector('.on'); if (o) t.scrollLeft = o.offsetLeft - t.offsetLeft - 140; } });
+  V.center = false;
+  if (V.page === 'ride') { ctxKey = ''; paint(); }
+}
+const PAGES = {
+  home() {
+    const last = S.workouts.find(w => w.id === S.lastId) || S.workouts[0], rest = S.workouts.filter(w => w !== last), n = retest();
+    const meta = w => { const s = segsOf(w); return `${mins(Math.round(total(s) / 60) * 60)}`; };
+    return `<div class="top"><h1>Ride</h1><button class="pill" data-a="ftp">FTP ${S.ftp} W</button></div><div class="scroll">
+    ${n ? `<div class="card" style="margin-bottom:10px;border:1px solid #4a6b84"><b>Your last 3 rides ran about ${Math.abs(n)} W ${n > 0 ? 'above' : 'below'} suggestion.</b><div class="dim" style="margin:4px 0 12px">It may be time to update your FTP.</div><div class="row"><button class="btn go" style="min-height:48px" data-a="ftp">Update FTP</button><button class="btn" style="min-height:48px;background:var(--bg)" data-a="hush">Not now</button></div></div>` : ''}
+    ${last ? `<div class="card"><button style="width:100%;text-align:left" data-a="edit" data-id="${last.id}"><div class="row between"><b style="font-size:21px">${esc(wName(last))}</b><span class="dim">${meta(last)}</span></div><div style="margin:12px 0 4px">${profile(segsOf(last), 70)}</div></button><button class="btn go" style="width:100%;margin-top:10px" data-a="ready" data-id="${last.id}">Ride ${esc(wName(last))}</button></div>` : '<p class="dim">No saved workouts yet. Tap New workout to build one.</p>'}
+    ${rest.length ? '<h2>Saved workouts</h2>' : ''}${rest.map(w => `<button class="card" data-a="ready" data-id="${w.id}"><div class="row between"><b>${esc(wName(w))}</b><span class="dim small">${meta(w)}</span></div><div style="margin-top:10px">${profile(segsOf(w), 30)}</div></button>`).join('')}
+    <h2>Prototype settings</h2><div class="card small"><div class="dim" style="margin-bottom:8px">+10 during a rep changes</div><div class="chips">${['current', 'remaining'].map(k => `<button class="chip ${S.reach === k ? 'on' : ''}" data-a="reach" data-v="${k}">${k === 'current' ? 'This rep' : 'This and later reps'}</button>`).join('')}</div><div class="row" style="margin-top:12px;gap:20px"><button class="link" data-a="sample">Add 3 strong rides</button><button class="link" data-a="reset">Reset prototype</button></div></div>
+    </div><div class="foot"><button class="btn" data-a="new">New workout</button><button class="btn" data-a="free">Free ride</button></div>`;
+  },
+  build() {
+    const w = B.w, b = w.blocks.find(x => x.id === B.sel);
+    const tiles = (l, k, arr, f) => `<div class="lab"><span>${l}</span></div><div class="tiles">${[...new Set([...arr, b[k]])].sort((p, q) => p - q).map(v => `<button class="tile ${b[k] === v ? 'on' : ''}" data-a="val" data-k="${k}" data-v="${v}">${f(v)}</button>`).join('')}</div>`;
+    let panel = '';
+    if (b?.k === 'set') {
+      const [lo, hi] = rangeB(b), sg = sugB(b);
+      panel = `<div class="panel">${tiles('Sets', 'sets', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], v => v)}${tiles('Minutes on', 'on', [30, 60, 120, 180, 240, 300, 480, 600, 900, 1200, 1800, 2400, 3600, 5400, 7200], num)}${tiles('Minutes easy between', 'off', [0, 30, 60, 90, 120, 150, 180, 240, 300, 480], v => v ? num(v) : 'none')}
+      <div class="lab"><span>Target</span><span>${b.z} is ${lo}–${hi} W</span></div><div class="step"><button data-a="bw" data-v="-5" aria-label="5 watts less">−</button><b>${wB(b)} W</b><button data-a="bw" data-v="5" aria-label="5 watts more">+</button></div>
+      <div class="row between" style="margin-top:6px">${wB(b) !== sg ? `<button class="link" data-a="sug">Use suggested ${sg} W</button>` : '<span class="dim small">Suggested from your FTP</span>'}<button class="link" style="color:#ff9a92" data-a="rm">Remove</button></div></div>`;
+    } else if (b) panel = `<div class="panel">${tiles(nameB(b) + ' minutes', 'dur', [300, 600, 900, 1200, 1800], num)}<button class="link" style="color:#ff9a92;margin-top:6px" data-a="rm">Remove</button></div>`;
+    return `<div class="top"><button class="back" data-a="home">‹ Back</button><input class="name" id="nm" value="${esc(w.name)}" placeholder="${esc(autoName(w))}" aria-label="Workout name" maxlength="40"><span class="dim small" style="white-space:nowrap">${mins(Math.round(total(segsOf(w)) / 60) * 60)}</span></div><div style="margin:4px 0 6px">${profile(segsOf(w), 46)}</div><div class="scroll">
+    ${w.blocks.map(x => `<button class="blk ${x.id === B.sel ? 'sel' : ''}" data-a="sel" data-id="${x.id}"><span class="dot" style="background:${x.k === 'set' ? Z(x.z).c : '#4a545c'}"></span><span style="flex:1"><b>${esc(nameB(x))}</b><br><span class="dim small">${descB(x)}</span></span>${x.k === 'set' ? `<b>${wB(x)} W</b>` : ''}</button>`).join('')}${panel}${B.isNew || b ? '' : '<button class="link" style="color:#ff9a92;margin-top:10px" data-a="del">Delete workout</button>'}</div>
+    <div style="padding-top:8px"><div class="dim small" style="margin-bottom:6px">Tap a zone to add it</div><div class="zones">${ZONES.map(z => `<button class="zone" style="background:${z.c}" data-a="zone" data-v="${z.id}">${z.name}<small>${sugP(z.sug)} W</small></button>`).join('')}<button class="zone" style="background:${Z('Z5').c}" data-a="zone" data-v="hill">Hill Rep<small>${sugP(HILL.pct)} W</small></button></div></div>
+    <div class="foot"><button class="btn" data-a="save">Save</button><button class="btn go" data-a="rideDraft" ${w.blocks.some(x => x.k === 'set') ? '' : 'disabled'}>Ride</button></div>`;
+  },
+  ready() {
+    const bar = `<div class="card row between" style="margin-top:14px"><span><b>Trainer</b><br><span class="dim small">${G.conn ? 'Fake trainer connected' : 'Not connected'}</span></span>${G.conn ? '<span style="color:#4cc29a;font-weight:700">Ready</span>' : '<button class="chip on" data-a="conn">Connect</button>'}</div><p class="dim small" style="text-align:center;margin:14px 0 0">Press start on your watch to record.</p>`;
+    const foot = `<div class="foot"><button class="btn go" style="min-height:72px;font-size:22px" data-a="start" ${G.conn ? '' : 'disabled'}>Start</button></div>`;
+    if (G.free) {
+      const opts = [['Suggested Z2', sugP(Z('Z2').sug)], ...(S.free.w ? [['Last time', S.free.w]] : [])];
+      return `<div class="top"><button class="back" data-a="home">‹ Back</button></div><div class="scroll"><h1>Free ride</h1><p class="dim" style="margin:6px 0 20px">Hold this until you change it. Add a set any time.</p><div class="card"><div class="step"><button data-a="base" data-v="-5" style="height:72px" aria-label="5 watts less">−</button><b style="font-size:52px">${G.w}<span style="font-size:22px"> W</span></b><button data-a="base" data-v="5" style="height:72px" aria-label="5 watts more">+</button></div><div class="chips" style="margin-top:16px;justify-content:center">${opts.map(([l, v]) => `<button class="chip ${G.w === v ? 'on' : ''}" data-a="baseTo" data-v="${v}">${l} ${v}</button>`).join('')}</div></div>${bar}</div>${foot}`;
+    }
+    const w = G.w, rows = w.blocks.filter(b => b.k === 'set').map(b => {
+      const o = [], put = (l, v) => { if (v != null && !o.some(x => x[1] === v)) o.push([l, v]); };
+      if (b.w != null) put('Yours', wB(b)); put('Suggested', sugB(b)); put('Last time', w.last?.[b.id] != null ? clampW(w.last[b.id]) : null);
+      const p = G.pick[b.id] ?? wB(b);
+      return `<div class="card"><div class="row between"><span><b>${esc(nameB(b))}</b><br><span class="dim small">${descB(b)}</span></span><b style="font-size:24px">${clampW(p + G.effort)} W</b></div>${o.length > 1 ? `<div class="chips" style="margin-top:12px">${o.map(([l, v]) => `<button class="chip ${p === v ? 'on' : ''}" data-a="pick" data-id="${b.id}" data-v="${v}">${l} ${v}</button>`).join('')}</div>` : ''}</div>`;
+    }).join('');
+    const segs = segsOf(w, G.effort, G.pick);
+    return `<div class="top"><button class="back" data-a="home">‹ Back</button><button class="link" data-a="editDraft">Edit</button></div><div class="scroll"><div class="row between"><h1>${esc(wName(w))}</h1><span class="dim">${mins(Math.round(total(segs) / 60) * 60)}</span></div><div style="margin:14px 0">${profile(segs, 90)}</div>${rows}<div class="card"><div class="dim small" style="margin-bottom:8px">Today</div><div class="chips three">${[[-10, '10 W easier'], [0, 'Planned'], [10, '10 W harder']].map(([v, l]) => `<button class="chip ${G.effort === v ? 'on' : ''}" data-a="effort" data-v="${v}">${l}</button>`).join('')}</div></div>${bar}</div>${foot}`;
+  },
+  ride() {
+    return `<div class="proto"><span>Simulated</span>${[1, 20, 60].map(v => `<button data-a="speed" data-v="${v}" class="${R.speed === v ? 'on' : ''}">${v}×</button>`).join('')}<button data-a="jump">Jump ahead</button></div>
+    <div class="row between small dim"><span id="rT"></span><span id="rN"></span></div><div id="rP" style="margin-top:4px"></div>
+    <div class="stage" id="stage"><div class="lbl" id="rL"></div><div><div class="tgt"><span id="rW"></span><small>W</small></div><div class="act" id="rA"></div></div><div><div class="cd" id="rC"></div></div><div class="nx" id="rX"></div></div>
+    <div class="undo"><span id="rU" role="status"></span><button id="rUb" data-a="undo" hidden>Undo</button></div>
+    <div class="pm"><button data-a="pm" data-v="-10" aria-label="10 watts less">−10</button><button data-a="pm" data-v="10" aria-label="10 watts more">+10</button></div>
+    <div class="ctx" id="ctx"></div>
+    <div class="row"><button class="btn" id="rPause" data-a="pause">Pause</button><button class="btn stop" data-a="stop">STOP</button></div>`;
+  },
+  summary() {
+    const n = R.log.length, avg = k => n ? Math.round(R.log.reduce((a, l) => a + l[k], 0) / n) : 0;
+    const planT = R.plan.map(s => ({...s})), shown = R.free ? R.log.reduce((a, l) => { const p = a[a.length - 1]; if (p && p.w === l.w && p.type === l.type) p.dur++; else a.push({type:l.type, z:l.z, w:l.w, dur:1}); return a; }, []) : planT;
+    return `<div class="top"><h1>Ride done</h1></div><div class="scroll"><div class="dim" style="margin-bottom:12px">${esc(R.title)}</div>${profile(shown, 110, null, R.log)}<div class="dim small" style="margin-top:6px">${R.free ? 'Colors are your targets.' : 'Colors are the plan.'} The white line is what you rode.</div>
+    <div class="stats"><div><b>${fmt(n)}</b><span class="dim small">Time</span></div><div><b>${avg('a')}</b><span class="dim small">Avg W</span></div><div><b>${Math.round(R.log.reduce((a, l) => a + l.a, 0) / 1000)}</b><span class="dim small">kJ</span></div></div>
+    ${R.changes.length ? `<h2>Changes you made</h2><div class="card">${R.changes.map(c => `<div style="padding:4px 0">${esc(c)}</div>`).join('')}</div>` : ''}
+    <div style="margin-top:14px;display:grid;gap:10px">${R.saved ? '<div class="dim" style="text-align:center;padding:10px">Saved to your workouts.</div>' : R.changes.length || !R.wid ? '<button class="btn" data-a="saveRide">Save as new workout</button>' : ''}<button class="btn" data-a="export">Export ride file</button></div></div><div class="foot"><button class="btn go" data-a="home">Done</button></div>`;
+  }
+};
+const ADDS = () => [setB('Z5', 1, 600, 300, HILL), setB('Z6', 1, 300, 150), setB('Z5', 1, 600, 300), setB('Z4', 1, 900, 150)];
+const SHEETS = {
+  ftp: () => `<h1>FTP</h1><p class="dim" style="margin:6px 0 16px">Changes the suggested watts. Numbers you chose yourself stay put.</p><div class="step"><button data-a="ftpd" data-v="-1" aria-label="1 watt less">−</button><b style="font-size:44px">${V.ftp} W</b><button data-a="ftpd" data-v="1" aria-label="1 watt more">+</button></div><div class="row" style="margin-top:8px"><button class="chip" style="flex:1" data-a="ftpd" data-v="-10">−10</button><button class="chip" style="flex:1" data-a="ftpd" data-v="10">+10</button></div><div class="lab" style="margin-top:18px"><span>Highest target allowed</span></div><div class="step"><button data-a="maxd" data-v="-10" aria-label="10 watts less">−</button><b>${V.max} W</b><button data-a="maxd" data-v="10" aria-label="10 watts more">+</button></div><div class="foot" style="margin-top:14px"><button class="btn" data-a="close">Cancel</button><button class="btn go" data-a="ftpok">Save</button></div><p class="dim small" style="text-align:center;margin:14px 0 0">Ramp test comes in a later phase.</p>`,
+  add() {
+    const s = cur(), free = (s.type === 'base' || s.type === 'steady') && !R.segs[R.i + 1]?.added;
+    return `<h1>Add a set</h1>${free ? `<div class="chips" style="margin:14px 0 4px">${[[0, 'Now'], [30, 'In 30 s'], [120, 'In 2 min']].map(([v, l]) => `<button class="chip ${V.when === v ? 'on' : ''}" data-a="when" data-v="${v}">${l}</button>`).join('')}</div>` : `<p class="dim" style="margin:6px 0 12px">Goes in after ${s.type === 'work' ? 'this rep' : s.type === 'base' || s.type === 'steady' ? 'the set already queued' : 'this part'}.</p>`}
+    <div style="margin-top:10px">${s.type === 'work' || s.type === 'rest' ? `<button class="card" data-a="another"><b>Another ${esc(groupAt(s.g)[0]?.name || 'rep')}</b><br><span class="dim small">Same as the last one in this set</span></button>` : ''}${ADDS().map((b, n) => `<button class="card row" data-a="addn" data-v="${n}"><span class="dot" style="background:${Z(b.z).c};height:40px"></span><span style="flex:1"><b>${nameB(b)}</b><br><span class="dim small">${mins(b.on)}, then ${mins(b.off)} easy</span></span><b>${wB(b)} W</b></button>`).join('')}</div><div class="foot"><button class="btn" data-a="close">Cancel</button><button class="btn stop" data-a="stop">STOP</button></div>`;
+  },
+  stop: () => `<h1>Resistance released</h1><p class="dim" style="margin:6px 0 18px">The clock is paused at ${fmt(R.t)}.</p><div class="foot"><button class="btn go" data-a="resume">Keep riding</button><button class="btn stop" data-a="end">End ride</button></div>`
+};
+function set(id, v, k = 'textContent') { const e = document.getElementById(id); if (e && e[k] !== v) e[k] = v; }
+function paint() {
+  const s = cur(), nx = R.segs[R.i + 1], open = s.dur === Infinity, easy = s.type === 'rest';
+  const key = [s.type, R.i, !!nx?.added].join();
+  set('rT', fmt(R.t)); set('rN', R.title);
+  document.getElementById('rP').innerHTML = profile(R.segs, 48, {i:R.i, e:R.e});
+  document.getElementById('stage').style.background = R.paused ? '#6b757c' : easy ? '#cfd6da' : Z(s.z).c;
+  set('rL', R.paused ? 'Paused' : label(s)); set('rW', String(R.paused ? FLOOR : targetNow()));
+  set('rA', `${Math.round(R.act)} W now · ${R.cad} rpm`);
+  set('rC', open ? fmt(R.e) : fmt(s.dur - R.e));
+  const what = nx && (nx.type === 'base' ? `back to ${nx.w} W` : nx.w0 != null ? `${nx.name} ${mins(nx.dur)}` : `${label(nx)} ${mins(nx.dur)} · ${nx.w} W`);
+  set('rX', open ? 'Holding until you change it' : nx ? `Next: ${what}` : 'Last part');
+  const fresh = R.note && performance.now() - (R.noteAt || 0) < 10000;
+  set('rU', fresh ? R.note : ''); set('rUb', !(fresh && R.undo && R.note !== 'Undone'), 'hidden');
+  set('rPause', R.paused ? 'Resume' : 'Pause');
+  if (key !== ctxKey) {
+    const b = (a, l, v = '') => `<button class="btn" data-a="${a}" data-v="${v}">${l}</button>`;
+    const c = {work: b('skip', 'Skip rep') + b('ext', '+1 min', 60), rest: b('skip', 'Start now') + b('ext', '+30 s rest', 30), steady: b('skip', 'Skip') + b('ext', '+5 min', 300), warm: b('skip', 'Skip warm-up') + b('ext', '+5 min', 300), cool: b('ext', '+5 min', 300), base: nx?.added ? b('skip', 'Start now') : b('cooldown', 'Cool down')}[s.type];
+    document.getElementById('ctx').innerHTML = c + b('add', 'Add a set');
+    ctxKey = key; ctxAt = performance.now();
+  }
+}
+function loop() {
+  const now = performance.now(), dt = Math.min(1, (now - lastMs) / 1000); lastMs = now;
+  if (sheet === 'add' ? false : sheet) { tick(); return; }
+  carry += dt * (R.paused ? 1 : R.speed);
+  while (carry >= 1) { carry--; tick(); if (R.done) return finish(); }
+  paint();
+}
+/* ---------- taps ---------- */
+const touch = () => { B.dirty = true; };
+const T = {
+  home: () => go('home'), hush() { S.hush = S.hist.length; save(); draw(); }, reach(v) { S.reach = v; save(); draw(); },
+  sample() { for (let i = 0; i < 3; i++) S.hist.push({d:20, name:'Sample'}); save(); draw(); app.querySelector('.scroll').scrollTop = 0; },
+  reset() { S = fresh(); save(); draw(); msg('Prototype reset'); },
+  ftp() { V.ftp = S.ftp; V.max = S.max; sheet = 'ftp'; draw(); }, ftpd(v) { V.ftp = Math.max(80, Math.min(500, V.ftp + +v)); draw(); }, maxd(v) { V.max = Math.max(150, Math.min(800, V.max + +v)); draw(); },
+  ftpok() { if (S.ftp !== V.ftp) S.hist = [], S.hush = 0; S.ftp = V.ftp; S.max = V.max; save(); sheet = null; draw(); },
+  close() { sheet = null; draw(); },
+  new() { B = {w:{id:uid(), name:'', blocks:[warm(600), cool(600)]}, sel:null, isNew:true, dirty:true}; go('build'); },
+  edit(_, id) { B = {w:copy(S.workouts.find(w => w.id === id)), sel:null, isNew:false, dirty:false}; go('build'); },
+  editDraft() { const s = S.workouts.some(w => w.id === G.w.id); B = {w:copy(G.w), sel:null, isNew:!s, dirty:!G.wid}; go('build'); },
+  zone(v) {
+    const z = Z(v), b = v === 'hill' ? setB('Z5', 3, 600, 300, HILL) : setB(v, ...z.d), bl = B.w.blocks, n = bl.findIndex(x => x.k === 'cool');
+    bl.splice(n < 0 ? bl.length : n, 0, b); B.sel = b.id; touch(); V.center = true; draw(); const p = app.querySelector('.panel'); p?.scrollIntoView({block:'end'});
+  },
+  sel(_, id) { B.sel = B.sel === id ? null : id; V.center = true; draw(); },
+  val(v, _, k) { B.w.blocks.find(x => x.id === B.sel)[k] = +v; touch(); draw(); },
+  bw(v) { const b = B.w.blocks.find(x => x.id === B.sel), n = clampW(wB(b) + +v); if (n === wB(b)) return msg(+v > 0 ? `Max target is ${S.max} W` : `Min target is ${FLOOR} W`); b.w = n === sugB(b) ? null : n; touch(); draw(); },
+  sug() { B.w.blocks.find(x => x.id === B.sel).w = null; touch(); draw(); },
+  rm() { B.w.blocks = B.w.blocks.filter(x => x.id !== B.sel); B.sel = null; touch(); draw(); },
+  del() { S.workouts = S.workouts.filter(w => w.id !== B.w.id); save(); go('home'); },
+  save() { if (!B.w.blocks.some(b => b.k === 'set')) return msg('Tap a zone first'); store(B.w); B.dirty = false; B.isNew = false; go('home'); msg('Saved'); },
+  rideDraft() { G = {w:B.w, wid:B.dirty ? null : B.w.id, pick:{}, effort:0, conn:G?.conn}; go('ready'); },
+  ready(_, id) { const w = S.workouts.find(x => x.id === id); G = {w, wid:id, pick:{}, effort:0, conn:G?.conn}; go('ready'); },
+  free() { G = {free:true, w:S.free.w || sugP(Z('Z2').sug), conn:G?.conn}; go('ready'); },
+  base(v) { G.w = clampW(G.w + +v); draw(); }, baseTo(v) { G.w = clampW(+v); draw(); },
+  pick(v, id) { G.pick[id] = +v; draw(); }, effort(v) { G.effort = +v; draw(); }, conn() { G.conn = true; draw(); },
+  start() {
+    if (G.free) startRide('Free ride', [{type:'base', z:'Z2', name:'Free ride', dur:Infinity, w:G.w, sug:sugP(Z('Z2').sug), g:'base'}], {free:true});
+    else startRide(wName(G.w), segsOf(G.w, G.effort, G.pick), {wid:G.wid, src:copy(G.w)});
+    go('ride');
+  },
+  speed(v) { R.speed = +v; draw(); }, jump() { const s = cur(), n = s.dur === Infinity ? 300 : Math.max(0, s.dur - R.e - 5); if (R.paused || R.stopped) return; for (let i = 0; i < n && !R.done; i++) tick(); if (R.done) finish(); else paint(); },
+  pm(v) { act('watts', {d:+v}); paint(); }, undo() { act('undo'); paint(); }, skip() { act('skip'); paint(); }, ext(v) { act('extend', {s:+v}); paint(); }, cooldown() { act('cooldown'); paint(); },
+  add() { V.when = 30; sheet = 'add'; draw(); }, when(v) { V.when = +v; draw(); }, another() { act('another'); sheet = null; draw(); }, addn(v) { act('add', {blk:ADDS()[+v], when:V.when}); sheet = null; draw(); },
+  pause() { act('pause'); paint(); }, stop() { act('stop'); sheet = 'stop'; V.stopAt = performance.now(); draw(); }, resume() { act('resume'); sheet = null; draw(); }, end() { finish(); },
+  saveRide() { store(rideAsWorkout()); R.saved = true; draw(); }, export: () => msg('Export is not in the prototype')
+};
+function store(w) { const n = S.workouts.findIndex(x => x.id === w.id); w = copy(w); if (n < 0) S.workouts.push(w); else S.workouts[n] = w; save(); }
+app.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-a]'); if (!el || el.disabled) return;
+  if (el.classList.contains('shade')) { if (ev.target === el && sheet !== 'stop') T.close(); return; }
+  if (el.closest('#ctx') && performance.now() - ctxAt < 600) return;   // the buttons just changed; ignore a tap meant for the old ones
+  if (sheet === 'stop' && performance.now() - V.stopAt < 800) return;  // a double tap on STOP must not press End ride
+  T[el.dataset.a](el.dataset.v, el.dataset.id, el.dataset.k);
+});
+app.addEventListener('input', ev => { if (ev.target.id === 'nm') { B.w.name = ev.target.value; touch(); } });
+window.proto = {get S() { return S; }, get R() { return R; }, act, tick, startRide, segsOf, total, finish, rideAsWorkout, go, T, setB, ADDS, HILL};
+draw();
+</script>
+</body>
+</html>
