@@ -12,7 +12,8 @@ button,input{font:inherit;color:inherit}
 button{border:0;background:none;border-radius:14px;cursor:pointer;touch-action:manipulation;padding:0}
 button:disabled{opacity:.4}
 button:focus-visible,input:focus-visible{outline:3px solid #7fc4ff;outline-offset:2px}
-#app{max-width:430px;height:100dvh;margin:0 auto;display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom));position:relative;overflow:hidden}
+#app{max-width:430px;height:100dvh;margin:0 auto;display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));position:relative;overflow:hidden}
+.scroll,.sheet,.zn{scrollbar-width:thin;scrollbar-color:#4a545c #0000}
 .scroll{flex:1;min-height:0;overflow-y:auto;margin:0 -16px;padding:0 16px 12px}
 h1{font-size:28px;font-weight:700;letter-spacing:-.02em;margin:0}
 h2{font-size:15px;font-weight:600;color:var(--dim);margin:22px 0 8px}
@@ -61,13 +62,28 @@ h2{font-size:15px;font-weight:600;color:var(--dim);margin:22px 0 8px}
 .tgt small{font-size:.3em;letter-spacing:0;margin-left:.12em}
 .act{font-size:17px;font-weight:600}
 .cd{font-size:clamp(44px,9dvh,78px);font-weight:700;line-height:1;letter-spacing:-.03em}
-.nx{font-size:17px;font-weight:600;border-top:2px solid #0003;padding-top:8px}
 .undo{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;font-weight:600}
 .undo button{min-height:40px;padding:0 18px;background:#2f5f86;border-radius:10px}
 .pm{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pm button{height:clamp(58px,9.5dvh,80px);background:var(--card);font-size:28px;font-weight:700}
 .ctx{display:flex;gap:10px;margin:10px 0}
-.ctx .btn{min-height:56px;font-size:16px;line-height:1.15}
+.ctx .btn{min-height:56px;font-size:15px;line-height:1.15;padding:0 2px;min-width:0}.ctx small{display:block;font-size:12px;color:#9bd0ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rib{position:relative;height:78px;margin:4px -16px 0;overflow:hidden;flex:none;-webkit-mask:linear-gradient(90deg,#0000,#000 5%,#000 94%,#0000);mask:linear-gradient(90deg,#0000,#000 5%,#000 94%,#0000)}
+.trk{position:absolute;left:32%;top:9px;bottom:9px;transition:transform .5s ease-out}
+.seg{position:absolute;top:0;height:100%;background:var(--c);border-radius:5px;color:var(--dark);display:flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;overflow:hidden;transition:left .5s ease-out,width .5s ease-out,opacity .5s}
+.seg span{display:block;position:relative;line-height:1.22}.seg small,.seg b{display:block}.seg small{font-size:11px;font-weight:600}.seg b{font-size:13px;font-weight:700}
+.seg em{font-style:normal;font-size:.82em;background:var(--dark);color:#fff;border-radius:5px;padding:0 4px;margin-left:4px}
+.seg.past{opacity:.45}.seg.first{border-top-left-radius:16px;border-bottom-left-radius:16px}.seg.last{border-top-right-radius:16px;border-bottom-right-radius:16px}
+.seg.open{background:linear-gradient(90deg,var(--c) 45%,#0000)}
+.seg.here:before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--at);background:#0000002e}
+.seg.flash:after{content:"";position:absolute;inset:0;border-radius:inherit;animation:flash 1.4s ease-out}@keyframes flash{0%,30%,60%{box-shadow:inset 0 0 0 4px #fff}15%,45%,100%{box-shadow:inset 0 0 0 0 #fff}}
+.rib i{position:absolute;left:32%;top:0;bottom:0;width:18px;margin-left:-9px}.rib i:before,.rib i:after{content:"";position:absolute;left:0;border:9px solid #0000}
+.rib i:before{top:0;border-top:13px solid #fff;border-bottom:0}.rib i:after{bottom:0;border-bottom:13px solid #fff;border-top:0}
+.turn{display:none;align-items:center;gap:10px;background:#24435c;border-radius:12px;padding:4px 4px 4px 12px;margin-bottom:6px;font-size:14px;font-weight:600;line-height:1.2;flex:none}.turn svg{flex:none}.turn span{flex:1}.turn button{min-height:44px;padding:0 12px;border-radius:10px;font-weight:700;color:#9bd0ff}
+/* the shadow dims everything behind the banner but lets taps through; STOP stays bright */
+@media (orientation:portrait) and (max-width:600px){.turn{display:flex;position:relative;z-index:4;box-shadow:0 0 0 200vmax #0000004d}.turn~.main .stop{position:relative;z-index:4}}
+.sheet{--sb:max(20px,env(safe-area-inset-bottom))}.sheet>.foot:last-child{position:sticky;bottom:calc(-1*var(--sb));margin-bottom:calc(-1*var(--sb));padding-bottom:var(--sb);background:#20262b}
+.main{flex:1;min-height:0;display:flex;flex-direction:column}.stage .act{min-height:1.35em}
 .shade{position:absolute;inset:0;background:#000a;display:flex;align-items:flex-end;z-index:5}
 .sheet{background:#20262b;border-radius:24px 24px 0 0;width:100%;max-height:92%;overflow-y:auto;padding:20px 16px max(20px,env(safe-area-inset-bottom))}
 .sheet .card,.sheet .chip,.sheet .btn:not(.go):not(.stop){background:#2d353b}.sheet .chip.on{background:var(--go)}
@@ -75,8 +91,21 @@ h2{font-size:15px;font-weight:600;color:var(--dim);margin:22px 0 8px}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
 .stats div{background:var(--card);border-radius:14px;padding:12px}.stats b{display:block;font-size:24px}
 .msg{position:absolute;left:16px;right:16px;bottom:100px;background:#39444c;border-radius:12px;padding:12px 16px;font-weight:600;z-index:9;text-align:center}
-@media (max-height:680px){#rP svg{height:30px}.stage{padding:8px 16px;border-radius:18px}.stage .lbl,.nx{font-size:16px}.tgt{font-size:11.5dvh}.act{font-size:15px}.cd{font-size:40px}.nx{padding-top:4px}.undo{height:44px}.ctx{margin:8px 0}}
-@media (prefers-reduced-motion:reduce){.stage{transition:none}}
+@media (max-height:680px){.rib{height:66px}.stage{padding:8px 16px;border-radius:18px}.stage .lbl{font-size:16px}.tgt{font-size:11.5dvh}.act{font-size:15px}.cd{font-size:40px}.undo{height:44px}.ctx{margin:8px 0}}
+@media (orientation:landscape) and (min-width:640px){
+#app{max-width:1100px}#app.ride{max-width:none}.shade{justify-content:center}.sheet{max-width:560px}
+.home,.ready,.summary,.build{display:grid!important;column-gap:20px;grid-template-rows:auto minmax(0,1fr)}
+.home,.ready,.summary{grid-template-columns:minmax(0,1fr) clamp(200px,28%,300px)}.home>.top,.ready>.top,.summary>.top{grid-column:1/-1}
+.home>.scroll,.ready>.scroll,.summary>.scroll{margin-right:0}.home>.foot,.ready>.foot,.summary>.foot{flex-direction:column;padding-top:0}.home>.foot .btn,.ready>.foot .btn,.summary>.foot .btn{flex:none;min-height:72px}
+.build{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}.build>.top,.build>.pf{grid-column:1/-1}.build>.scroll{grid-row:3/5;grid-column:1;margin-right:0}.build>.zn{grid-column:2;grid-row:3;padding-top:0!important;overflow-y:auto}.build>.foot{grid-column:2;grid-row:4}
+.ride .main{flex-direction:row;gap:16px;margin-top:8px}.ride .stage{flex:1.35;margin-top:0}.ride .ctl{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ride .ctx{margin:0}.ride .pm{flex:1.3}.ride .ctx{flex:1}.ride .three-up{flex:1;align-items:stretch}.ride .pm button,.ride .ctl .btn{height:auto;min-height:0}
+.nums{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}.ride .tgt{font-size:min(26dvh,15vw)}.ride .cd{font-size:min(19dvh,10.5vw)}}
+@media (orientation:landscape) and (min-width:900px) and (min-height:600px){
+.rib{height:126px;margin-top:8px}.trk{top:14px;bottom:14px}.seg{border-radius:8px}.seg small{font-size:15px}.seg b{font-size:20px}.seg.first{border-top-left-radius:26px;border-bottom-left-radius:26px}.seg.last{border-top-right-radius:26px;border-bottom-right-radius:26px}
+.ride .stage{padding:20px 28px}.ride .stage .lbl{font-size:30px}.ride .act{font-size:24px}.ride .pm button{font-size:40px}.ride .ctl .btn{font-size:20px}.ride .ctx small{font-size:14px}.ride .undo{font-size:18px}.ride .row.small{font-size:18px}}
+@media (orientation:landscape) and (max-height:480px){.top{min-height:44px;margin-bottom:0}.build>.pf{margin:0 0 6px!important}.build>.pf svg{height:24px}.build .zn .dim{display:none}.build .zones{gap:6px}.build .zone{min-height:46px;font-size:13px}.build .zone small{font-size:12px}.build>.foot{padding-top:6px}.build>.foot .btn{min-height:50px}.home>.foot .btn,.ready>.foot .btn,.summary>.foot .btn{min-height:60px!important}.ride .sheet{padding-top:14px;max-width:760px;max-height:100%}.sheet h1{font-size:22px}.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.opts .card{margin:0;padding:10px 14px}.ride .proto{position:absolute;top:max(4px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);border:0;padding:0}.ride .proto span{display:none}.ride .proto+.row{min-height:28px}.rib{height:66px;margin-top:0}.trk{top:8px;bottom:8px}.rib i:before{border-width:8px 7px 0;left:2px}.rib i:after{border-width:0 7px 8px;left:2px}.ride .ctl{gap:6px}.ride .undo{height:34px}.ride .undo button{min-height:32px}.ride .proto{margin-bottom:0}.ride .pm button{font-size:24px}}
+@media (prefers-reduced-motion:reduce){.stage,.trk,.seg{transition:none}}
 </style>
 </head>
 <body>
@@ -160,15 +189,21 @@ const segW = (s, e) => s.w0 == null ? s.w : Math.round(s.w0 + (s.w - s.w0) * Mat
 
 /* ---------- ride engine: every change goes through act() ---------- */
 let R = null;
+const LATE = 10;                                      // seconds into a step when "one more minute" still means the step that just ended
+const stamp = s => { const o = {...s, id:uid(), pd:s.dur, pw:s.w, pw0:s.w0}; delete o.full; delete o.split; return o; };   // pd, pw, pw0 = as prescribed
 function startRide(title, segs, x = {}) {
-  segs = copy(segs);
-  R = {title, segs, plan:copy(segs), i:0, e:0, t:0, out:FLOOR, act:FLOOR, cad:86, paused:false, stopped:false, done:false, log:[], changes:[], undo:null, speed:1, note:'', ...x};
+  segs = copy(segs).map(stamp);
+  R = {title, segs, plan:copy(segs), i:0, e:0, t:0, out:FLOOR, act:FLOOR, cad:86, paused:false, stopped:false, done:false, log:[], changes:[], undo:null, fwd:false, hl:null, hlAt:0, speed:1, note:'', ...x};
 }
 const cur = () => R.segs[R.i];
+const nextStep = () => { R.i++; R.e = 0; R.fwd = true; };
+const lateFor = () => R.fwd && R.e < LATE ? R.segs[R.i - 1] : null;   // the step that just ended, if it only just did
+const cut = s => { s.full = Math.max(s.full || 0, s.dur); s.dur = R.e; };   // full = how long it would have run
+const hl = s => { R.hl = s.id; R.hlAt = performance.now(); };
 const targetNow = () => clampW(segW(cur(), R.e));
 function forward() {                                  // one second of plan time, no recording
   R.e++; R.t++;
-  if (R.e >= cur().dur) { if (R.i + 1 >= R.segs.length) { R.done = true; return; } R.i++; R.e = 0; }
+  if (R.e >= cur().dur) { if (R.i + 1 >= R.segs.length) { R.done = true; return; } nextStep(); }
 }
 function tick() {                                     // one second on the fake trainer
   if (R.done) return;
@@ -196,7 +231,8 @@ const afterRep = () => {                              // first slot after this r
 };
 function insertWork(j, work, off) {
   const prev = R.segs[j - 1], next = R.segs[j], add = [];
-  const rest = g => ({type:'rest', z:'Z1', name:'Recovery', g, dur:off, w:work.ow ?? restW(), added:true});
+  work = stamp(work); hl(work);
+  const rest = g => stamp({type:'rest', z:'Z1', name:'Recovery', g, dur:off, w:work.ow ?? restW(), added:true});
   if (prev?.type === 'work' && off) add.push(rest(work.g));
   add.push(work);
   if (off && next && next.type !== 'cool') add.push(rest(work.g));
@@ -213,24 +249,42 @@ const A = {
     }
     let moved = false;
     hit.forEach(x => { const n = clampW(x.w + d); if (n !== x.w) moved = true; x.w = n; if (x.w0 != null) x.w0 = clampW(x.w0 + d); });
+    if (moved) hl(s);
     if (!moved) return {no: d > 0 ? `Max target is ${S.max} W` : `Min target is ${FLOOR} W`};
     return `${d > 0 ? '+' : '−'}${Math.abs(d)} W · ${s.type === 'base' ? 'baseline' : where}`;
   },
-  extend({s: sec}) { cur().dur += sec; return `+${mins(sec)} · ${label(cur())}`; },
-  skip() {
+  extend({s: sec}) {                                  // "one more minute"
+    const p = lateFor();
+    if (p) { R.i--; R.e = p.dur; p.dur += sec; R.fwd = false; hl(p); return `+${mins(sec)} · back to ${label(p)}`; }
+    const s = cur(); if (s.dur === Infinity) return {no:'Already holding until you change it'};
+    s.dur += sec; hl(s); return `+${mins(sec)} · ${label(s)}`;
+  },
+  skip() {                                            // "call it now", "next step", "next set"
     const s = cur(), l = label(s);
     if (R.i + 1 >= R.segs.length) return {no:'This is the last part. Use STOP to finish.'};
-    s.dur = R.e; R.i++; R.e = 0; return s.type === 'rest' || s.type === 'base' ? `Started ${label(cur())}` : `Skipped ${l}`;
+    cut(s); nextStep(); hl(cur()); return `Ended ${l}`;
+  },
+  back() {                                            // "go back": unfinished = same spot, finished = start again as prescribed
+    const p = R.segs[R.i - 1]; if (!p) return {no:'This is the first part'};
+    const part = R.segs.find(x => x.id === p.split);  // the rest of a stretch that an added set interrupted
+    let spot = true;
+    if (p.full > p.dur) { R.e = p.dur; p.dur = p.full; delete p.full; }
+    else if (part) {
+      R.e = p.dur; p.dur += part.dur; delete p.split;
+      if (part.type === 'steady') { if (part.split) p.split = part.split; R.segs.splice(R.segs.indexOf(part), 1); }
+    } else { spot = false; R.e = 0; p.dur = p.pd; p.w = p.pw; p.w0 = p.pw0; delete p.full; }
+    R.i--; R.fwd = false; hl(p);
+    return spot ? `Back in ${label(p)}` : `Restarted ${label(p)}`;
   },
   add({blk, when}) {
     const s = cur(), g = uid(), now = s.type === 'base' || s.type === 'steady';
     const work = {type:'work', z:blk.z, name:nameB(blk), g, w:wB(blk), sug:sugB(blk), dur:blk.on, rep:1, off:blk.off, added:true};
     if (now && s.dur - R.e > when && !R.segs[R.i + 1]?.added) {
-      const rest = {...copy(s), dur:s.dur - R.e - when};
-      s.dur = R.e + when;
+      const rest = stamp({...copy(s), dur:s.dur - R.e - when});
+      s.dur = R.e + when; s.split = rest.id;
       R.segs.splice(R.i + 1, 0, rest);
       insertWork(R.i + 1, work, blk.off);
-      if (when === 0) { R.i++; R.e = 0; }
+      if (when === 0) nextStep();
       return `${work.name} ${when ? 'in ' + mins(when) : 'now'}`;
     }
     insertWork(afterRep(), work, blk.off);
@@ -239,12 +293,12 @@ const A = {
   another() {
     const s = cur(), reps = groupAt(s.g), l = reps[reps.length - 1];
     let j = R.segs.indexOf(l) + 1; if (R.segs[j]?.type === 'rest' && R.segs[j].g === s.g) j++;
-    insertWork(j, {...copy(l), rep:l.rep + 1, added:true}, l.off ?? 0);
+    insertWork(j, {...copy(l), dur:l.pd, rep:l.rep + 1, added:true}, l.off ?? 0);
     return `Added ${l.name} ${reps.length + 1}`;
   },
   cooldown() {
-    cur().dur = R.e; R.segs.splice(R.i + 1, Infinity, {type:'cool', z:'Z1', name:'Cool-down', dur:600, w0:sugP(.6), w:sugP(.42), g:uid()});
-    R.i++; R.e = 0; return 'Started cool-down';
+    cut(cur()); R.segs.splice(R.i + 1, Infinity, stamp({type:'cool', z:'Z1', name:'Cool-down', dur:600, w0:sugP(.6), w:sugP(.42), g:uid()}));
+    nextStep(); hl(cur()); return 'Started cool-down';
   },
   pause() { R.paused = !R.paused; }, stop() { R.stopped = true; R.out = 0; }, resume() { R.stopped = false; R.paused = false; R.out = FLOOR; },
 };
@@ -253,11 +307,11 @@ function act(name, arg = {}) {
   if (name === 'undo') {
     const u = R.undo; if (!u) return;
     const late = R.t - u.t;
-    Object.assign(R, {segs:u.segs, i:u.i, e:u.e, t:u.t, undo:null, note:'Undone', noteAt:performance.now()}); R.changes.pop();
+    Object.assign(R, {segs:u.segs, i:u.i, e:u.e, t:u.t, fwd:u.fwd, hl:null, undo:null, note:'Undone', noteAt:performance.now()}); R.changes.pop();
     for (let n = 0; n < late && !R.done; n++) forward();
     return;
   }
-  const snap = {segs:copy(R.segs), i:R.i, e:R.e, t:R.t}, res = A[name](arg);
+  const snap = {segs:copy(R.segs), i:R.i, e:R.e, t:R.t, fwd:R.fwd}, res = A[name](arg);
   if (!res) return;
   if (res.no) { R.note = res.no; R.noteAt = performance.now(); return; }
   R.undo = {...snap, at:performance.now()}; R.note = res; R.noteAt = performance.now();
@@ -322,6 +376,43 @@ function profile(segs, h = 48, at = null, line = null) {
   if (at) g += `<rect x="${mark - T / 250}" y="0" width="${T / 125}" height="${h}" fill="#fff"/>`;
   return `<svg class="prof" viewBox="0 0 ${T} ${h}" height="${h}" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`;
 }
+const span = s => s.w0 == null ? `${s.w} W` : `${s.w0}–${s.w} W`;
+const blockName = (s, room) => {                      // the longest version that fits
+  const reps = s.type === 'work' ? groupAt(s.g) : [], n = reps.length > 1 ? ' ' + (reps.indexOf(s) + 1) : '';
+  return [s.name + n, n ? 'Rep' + n : s.name.split(' ')[0]].find(t => t.length <= room) || '';
+};
+function ribbon() {                                   // the marker stays put and the steps slide under it
+  const box = document.getElementById('rP'), trk = box.firstElementChild, old = new Map([...trk.children].map(d => [d.dataset.id, d]));
+  const W = box.clientWidth, big = W >= 900, now = W * .32, base = big ? 46 : 30, k = big ? 2 : .95;
+  const grow = d => k * .91 * d ** .7, wide = d => base + grow(d);   // room for the text, plus time: longer is wider, but compressed so a 40 min step doesn't push out its neighbours
+  const flash = R.hl && performance.now() - R.hlAt < 1500 && box.dataset.hl !== String(R.hlAt);
+  const first = !trk.children.length; if (first) trk.style.transition = 'none';   // a redrawn screen starts in place, no sweep from the warm-up
+  let x = 0, pos = 0;
+  const list = R.segs.map((s, n) => {
+    const open = s.dur === Infinity, here = n === R.i, gone = !s.dur && !here;
+    const w = open ? (here ? grow(R.e) + W * .5 : base + 160) : gone ? 0 : wide(s.dur), at = open ? grow(R.e) : w * Math.min(1, R.e / (s.dur || 1));
+    const o = {s, n, open, here, w, at, x}; if (here) pos = x + at; if (w) x += w + 3; return o;
+  });
+  list.forEach(({s, n, open, here, w, at, x}) => {
+    if (!w) return;
+    let d = old.get(s.id); old.delete(s.id);
+    if (!d) { d = document.createElement('div'); d.dataset.id = s.id; trk.append(d); }
+    const more = !open && !s.split && s.dur > s.pd ? s.dur - s.pd : 0, name = blockName(s, (w - 8) / (big ? 8.5 : 6.6));
+    const t = `<span>${name ? `<small>${name}</small>` : ''}${open ? '' : `<b>${mins(s.dur)}${more && w > (big ? 130 : 88) ? `<em>+${more % 60 ? more + ' s' : more / 60}</em>` : ''}</b>`}<b>${span(s)}</b></span>`;
+    if (d._t !== t) { d.innerHTML = t; d._t = t; }
+    const c = ['seg', n < R.i && 'past', open && 'open', n === 0 && 'first', n === R.segs.length - 1 && 'last', here && 'here'].filter(Boolean).join(' ') + (d.classList.contains('flash') ? ' flash' : '');
+    if (d.className !== c) d.className = c;
+    const l = pos - now - x, vis = [Math.max(0, l + W * .05), Math.min(w, l + W * .95)], keep = w > 110 && vis[1] - vis[0] > 70;   // keep a long block's text on screen
+    d.style.paddingLeft = (keep ? vis[0] : 0).toFixed(0) + 'px'; d.style.paddingRight = (keep ? w - vis[1] : 0).toFixed(0) + 'px';
+    d.style.left = x.toFixed(1) + 'px'; d.style.width = w.toFixed(1) + 'px'; d.style.setProperty('--c', Z(s.z).c); d.style.setProperty('--at', (here ? at : 0).toFixed(1) + 'px');
+    if (flash && s.id === R.hl) { d.classList.remove('flash'); void d.offsetWidth; d.classList.add('flash'); d.onanimationend = () => d.classList.remove('flash'); box.dataset.hl = String(R.hlAt); }
+  });
+  old.forEach(d => d.remove());
+  trk.style.transform = `translateX(${(-pos).toFixed(1)}px)`;
+  if (first) { void trk.offsetWidth; trk.style.transition = ''; }
+  const nx = R.segs[R.i + 1], tell = s => `${label(s)}, ${s.dur === Infinity ? 'open-ended' : mins(s.dur)}, ${span(s)}`, say = `Now: ${tell(cur())}.${nx ? ` Next: ${tell(nx)}.` : ' Last part.'}`;
+  if (box.getAttribute('aria-label') !== say) box.setAttribute('aria-label', say);
+}
 const app = document.getElementById('app');
 let V = {page:'home'}, B = null, G = null, sheet = null, timer = 0, lastMs = 0, carry = 0, ctxKey = '', ctxAt = 0;
 function go(page) { V.page = page; sheet = null; clearInterval(timer); draw(); if (page === 'ride') { lastMs = performance.now(); carry = 0; timer = setInterval(loop, 100); } }
@@ -329,12 +420,13 @@ function msg(t) { document.querySelector('.msg')?.remove(); const d = document.c
 function draw() {
   const top = app.querySelector('.scroll')?.scrollTop || 0, tiles = [...app.querySelectorAll('.tiles')].map(t => t.scrollLeft), same = V.drawn === V.page;
   app.innerHTML = PAGES[V.page]() + (sheet ? `<div class="shade" data-a="close"><div class="sheet" role="dialog" aria-modal="true">${SHEETS[sheet]()}</div></div>` : '');
-  V.drawn = V.page;
+  V.drawn = V.page; app.className = V.page;
   if (same) { const s = app.querySelector('.scroll'); if (s) s.scrollTop = top; }
   app.querySelectorAll('.tiles').forEach((t, n) => { if (same && tiles[n] != null && !V.center) t.scrollLeft = tiles[n]; else { const o = t.querySelector('.on'); if (o) t.scrollLeft = o.offsetLeft - t.offsetLeft - 140; } });
   V.center = false;
   if (V.page === 'ride') { ctxKey = ''; paint(); }
 }
+const turn = () => S.noTurn ? '' : '<div class="turn" role="status"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="9" height="16" rx="2"/><path d="M16 7a7 7 0 0 1 6 7m0 0-3-2.500m3 2.500 2-3.200"/><rect x="9" y="15.500" width="15" height="8" rx="2" fill="currentColor" stroke="none" opacity=".45"/></svg><span>Turn your phone sideways for the best view</span><button data-a="noTurn">Dismiss</button></div>';
 const PAGES = {
   home() {
     const last = S.workouts.find(w => w.id === S.lastId) || S.workouts[0], rest = S.workouts.filter(w => w !== last), n = retest();
@@ -357,9 +449,9 @@ const PAGES = {
       panel = `<div class="panel">${tiles('Sets', 'sets', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], v => v)}${tiles('Minutes on', 'on', [30, 60, 120, 180, 240, 300, 480, 600, 900, 1200, 1800, 2400, 3600, 5400, 7200], num)}${tiles('Minutes easy between', 'off', [0, 30, 60, 90, 120, 150, 180, 240, 300, 480], v => v ? num(v) : 'none')}
       <div class="duo ${b.off ? '' : 'one'}">${step('Target', 'w', `${b.z} is ${lo}–${hi} W`)}${b.off ? step('Recovery', 'ow') : ''}</div>${rmB}</div>`;
     } else if (b) panel = `<div class="panel">${tiles(nameB(b) + ' minutes', 'dur', [300, 600, 900, 1200, 1800], num)}<div class="duo">${step('Start', 'w0')}${step('End', 'w')}</div>${rmB}</div>`;
-    return `<div class="top"><button class="back" data-a="home">‹ Back</button><input class="name" id="nm" value="${esc(w.name)}" placeholder="${esc(autoName(w))}" aria-label="Workout name" maxlength="40"><span class="dim small" style="white-space:nowrap">${mins(Math.round(total(segsOf(w)) / 60) * 60)}</span></div><div style="margin:4px 0 6px">${profile(segsOf(w), 46)}</div><div class="scroll">
+    return `<div class="top"><button class="back" data-a="home">‹ Back</button><input class="name" id="nm" value="${esc(w.name)}" placeholder="${esc(autoName(w))}" aria-label="Workout name" maxlength="40"><span class="dim small" style="white-space:nowrap">${mins(Math.round(total(segsOf(w)) / 60) * 60)}</span></div><div class="pf" style="margin:4px 0 6px">${profile(segsOf(w), 46)}</div><div class="scroll">
     ${w.blocks.map(x => `<button class="blk ${x.id === B.sel ? 'sel' : ''}" data-a="sel" data-id="${x.id}"><span class="dot" style="background:${x.k === 'set' ? Z(x.z).c : '#4a545c'}"></span><span style="flex:1"><b>${esc(nameB(x))}</b><br><span class="dim small">${descB(x)}</span></span>${x.k === 'set' ? `<b>${wB(x)} W</b>` : `<b>${valOf(x, 'w0')} → ${valOf(x, 'w')} W</b>`}</button>${x.id === B.sel ? panel : ''}`).join('')}${B.isNew || b ? '' : '<button class="link" style="color:#ff9a92;margin-top:10px" data-a="del">Delete workout</button>'}</div>
-    <div style="padding-top:8px"><div class="dim small" style="margin-bottom:6px">Tap a zone to add it</div><div class="zones">${ZONES.map(z => `<button class="zone" style="background:${z.c}" data-a="zone" data-v="${z.id}">${z.name}<small>${sugP(z.sug)} W</small></button>`).join('')}<button class="zone" style="background:${Z('Z5').c}" data-a="zone" data-v="hill">Hill Rep<small>${sugP(HILL.pct)} W</small></button></div></div>
+    <div class="zn" style="padding-top:8px"><div class="dim small" style="margin-bottom:6px">Tap a zone to add it</div><div class="zones">${ZONES.map(z => `<button class="zone" style="background:${z.c}" data-a="zone" data-v="${z.id}">${z.name}<small>${sugP(z.sug)} W</small></button>`).join('')}<button class="zone" style="background:${Z('Z5').c}" data-a="zone" data-v="hill">Hill Rep<small>${sugP(HILL.pct)} W</small></button></div></div>
     <div class="foot"><button class="btn" data-a="save">Save</button><button class="btn go" data-a="rideDraft" ${w.blocks.some(x => x.k === 'set') ? '' : 'disabled'}>Ride</button></div>`;
   },
   ready() {
@@ -367,7 +459,7 @@ const PAGES = {
     const foot = `<div class="foot"><button class="btn go" style="min-height:72px;font-size:22px" data-a="start" ${G.conn ? '' : 'disabled'}>Start</button></div>`;
     if (G.free) {
       const opts = [['Suggested Z2', sugP(Z('Z2').sug)], ...(S.free.w ? [['Last time', S.free.w]] : [])];
-      return `<div class="top"><button class="back" data-a="home">‹ Back</button></div><div class="scroll"><h1>Free ride</h1><p class="dim" style="margin:6px 0 20px">Hold this until you change it. Add a set any time.</p><div class="card"><div class="step"><button data-a="base" data-v="-5" style="height:72px" aria-label="5 watts less">−</button><b style="font-size:52px">${G.w}<span style="font-size:22px"> W</span></b><button data-a="base" data-v="5" style="height:72px" aria-label="5 watts more">+</button></div><div class="chips" style="margin-top:16px;justify-content:center">${opts.map(([l, v]) => `<button class="chip ${G.w === v ? 'on' : ''}" data-a="baseTo" data-v="${v}">${l} ${v}</button>`).join('')}</div></div>${bar}</div>${foot}`;
+      return `${turn()}<div class="top"><button class="back" data-a="home">‹ Back</button></div><div class="scroll"><h1>Free ride</h1><p class="dim" style="margin:6px 0 20px">Hold this until you change it. Add a set any time.</p><div class="card"><div class="step"><button data-a="base" data-v="-5" style="height:72px" aria-label="5 watts less">−</button><b style="font-size:52px">${G.w}<span style="font-size:22px"> W</span></b><button data-a="base" data-v="5" style="height:72px" aria-label="5 watts more">+</button></div><div class="chips" style="margin-top:16px;justify-content:center">${opts.map(([l, v]) => `<button class="chip ${G.w === v ? 'on' : ''}" data-a="baseTo" data-v="${v}">${l} ${v}</button>`).join('')}</div></div>${bar}</div>${foot}`;
     }
     const w = G.w, rows = w.blocks.filter(b => b.k === 'set').map(b => {
       const o = [], put = (l, v) => { if (v != null && !o.some(x => x[1] === v)) o.push([l, v]); };
@@ -376,16 +468,16 @@ const PAGES = {
       return `<div class="card"><div class="row between"><span><b>${esc(nameB(b))}</b><br><span class="dim small">${descB(b)}</span></span><b style="font-size:24px">${clampW(p + G.effort)} W</b></div>${o.length > 1 ? `<div class="chips" style="margin-top:12px">${o.map(([l, v]) => `<button class="chip ${p === v ? 'on' : ''}" data-a="pick" data-id="${b.id}" data-v="${v}">${l} ${v}</button>`).join('')}</div>` : ''}</div>`;
     }).join('');
     const segs = segsOf(w, G.effort, G.pick);
-    return `<div class="top"><button class="back" data-a="home">‹ Back</button><button class="link" data-a="editDraft">Edit</button></div><div class="scroll"><div class="row between"><h1>${esc(wName(w))}</h1><span class="dim">${mins(Math.round(total(segs) / 60) * 60)}</span></div><div style="margin:14px 0">${profile(segs, 90)}</div>${rows}<div class="card"><div class="dim small" style="margin-bottom:8px">Today</div><div class="chips three">${[[-10, '10 W easier'], [0, 'Planned'], [10, '10 W harder']].map(([v, l]) => `<button class="chip ${G.effort === v ? 'on' : ''}" data-a="effort" data-v="${v}">${l}</button>`).join('')}</div></div>${bar}</div>${foot}`;
+    return `${turn()}<div class="top"><button class="back" data-a="home">‹ Back</button><button class="link" data-a="editDraft">Edit</button></div><div class="scroll"><div class="row between"><h1>${esc(wName(w))}</h1><span class="dim">${mins(Math.round(total(segs) / 60) * 60)}</span></div><div style="margin:14px 0">${profile(segs, 90)}</div>${rows}<div class="card"><div class="dim small" style="margin-bottom:8px">Today</div><div class="chips three">${[[-10, '10 W easier'], [0, 'Planned'], [10, '10 W harder']].map(([v, l]) => `<button class="chip ${G.effort === v ? 'on' : ''}" data-a="effort" data-v="${v}">${l}</button>`).join('')}</div></div>${bar}</div>${foot}`;
   },
   ride() {
-    return `<div class="proto"><span>Simulated</span>${[1, 20, 60].map(v => `<button data-a="speed" data-v="${v}" class="${R.speed === v ? 'on' : ''}">${v}×</button>`).join('')}<button data-a="jump">Jump ahead</button></div>
-    <div class="row between small dim"><span id="rT"></span><span id="rN"></span></div><div id="rP" style="margin-top:4px"></div>
-    <div class="stage" id="stage"><div class="lbl" id="rL"></div><div><div class="tgt"><span id="rW"></span><small>W</small></div><div class="act" id="rA"></div></div><div><div class="cd" id="rC"></div></div><div class="nx" id="rX"></div></div>
-    <div class="undo"><span id="rU" role="status"></span><button id="rUb" data-a="undo" hidden>Undo</button></div>
+    return `${turn()}<div class="proto"><span>Simulated</span>${[1, 20, 60].map(v => `<button data-a="speed" data-v="${v}" class="${R.speed === v ? 'on' : ''}">${v}×</button>`).join('')}<button data-a="jump">Jump ahead</button></div>
+    <div class="row between small dim"><span id="rT"></span><span id="rN"></span></div><div id="rP" class="rib" role="img"><div class="trk"></div><i></i></div>
+    <div class="main"><div class="stage" id="stage"><div class="lbl" id="rL"></div><div class="nums"><div class="tgt"><span id="rW"></span><small>W</small></div><div class="cd" id="rC"></div></div><div class="act" id="rA"></div></div>
+    <div class="ctl"><div class="undo"><span id="rU" role="status"></span><button id="rUb" data-a="undo" hidden>Undo</button></div>
     <div class="pm"><button data-a="pm" data-v="-10" aria-label="10 watts less">−10</button><button data-a="pm" data-v="10" aria-label="10 watts more">+10</button></div>
     <div class="ctx" id="ctx"></div>
-    <div class="row"><button class="btn" id="rPause" data-a="pause">Pause</button><button class="btn stop" data-a="stop">STOP</button></div>`;
+    <div class="row three-up"><button class="btn" data-a="add">Add a set</button><button class="btn" id="rPause" data-a="pause">Pause</button><button class="btn stop" data-a="stop">STOP</button></div></div></div>`;
   },
   summary() {
     const n = R.log.length, avg = k => n ? Math.round(R.log.reduce((a, l) => a + l[k], 0) / n) : 0;
@@ -402,29 +494,29 @@ const SHEETS = {
   add() {
     const s = cur(), free = (s.type === 'base' || s.type === 'steady') && !R.segs[R.i + 1]?.added;
     return `<h1>Add a set</h1>${free ? `<div class="chips" style="margin:14px 0 4px">${[[0, 'Now'], [30, 'In 30 s'], [120, 'In 2 min']].map(([v, l]) => `<button class="chip ${V.when === v ? 'on' : ''}" data-a="when" data-v="${v}">${l}</button>`).join('')}</div>` : `<p class="dim" style="margin:6px 0 12px">Goes in after ${s.type === 'work' ? 'this rep' : s.type === 'base' || s.type === 'steady' ? 'the set already queued' : 'this part'}.</p>`}
-    <div style="margin-top:10px">${s.type === 'work' || s.type === 'rest' ? `<button class="card" data-a="another"><b>Another ${esc(groupAt(s.g)[0]?.name || 'rep')}</b><br><span class="dim small">Same as the last one in this set</span></button>` : ''}${ADDS().map((b, n) => `<button class="card row" data-a="addn" data-v="${n}"><span class="dot" style="background:${Z(b.z).c};height:40px"></span><span style="flex:1"><b>${nameB(b)}</b><br><span class="dim small">${mins(b.on)}, then ${mins(b.off)} easy</span></span><b>${wB(b)} W</b></button>`).join('')}</div><div class="foot"><button class="btn" data-a="close">Cancel</button><button class="btn stop" data-a="stop">STOP</button></div>`;
+    <div class="opts" style="margin-top:10px">${s.type === 'work' || s.type === 'rest' ? `<button class="card" data-a="another"><b>Another ${esc(groupAt(s.g)[0]?.name || 'rep')}</b><br><span class="dim small">Same as the last one in this set</span></button>` : ''}${ADDS().map((b, n) => `<button class="card row" data-a="addn" data-v="${n}"><span class="dot" style="background:${Z(b.z).c};height:40px"></span><span style="flex:1"><b>${nameB(b)}</b><br><span class="dim small">${mins(b.on)}, then ${mins(b.off)} easy</span></span><b>${wB(b)} W</b></button>`).join('')}</div><div class="foot"><button class="btn" data-a="close">Cancel</button><button class="btn stop" data-a="stop">STOP</button></div>`;
   },
   stop: () => `<h1>Resistance released</h1><p class="dim" style="margin:6px 0 18px">The clock is paused at ${fmt(R.t)}.</p><div class="foot"><button class="btn go" data-a="resume">Keep riding</button><button class="btn stop" data-a="end">End ride</button></div>`
 };
 function set(id, v, k = 'textContent') { const e = document.getElementById(id); if (e && e[k] !== v) e[k] = v; }
 function paint() {
   const s = cur(), nx = R.segs[R.i + 1], open = s.dur === Infinity, easy = s.type === 'rest';
-  const key = [s.type, R.i, !!nx?.added].join();
+  const late = lateFor(), key = [s.type, R.i, !!nx, !!late].join();
   set('rT', fmt(R.t)); set('rN', R.title);
-  document.getElementById('rP').innerHTML = profile(R.segs, 48, {i:R.i, e:R.e});
   document.getElementById('stage').style.background = R.paused ? '#6b757c' : easy ? '#cfd6da' : Z(s.z).c;
+  ribbon();
   set('rL', R.paused ? 'Paused' : label(s)); set('rW', String(R.paused ? FLOOR : targetNow()));
-  set('rA', `${Math.round(R.act)} W now · ${R.cad} rpm`);
+  const off = Math.abs(R.act - (R.paused ? FLOOR : targetNow())) > 10;   // actual watts only matter when they differ from the target
+  set('rA', `${off ? `Trainer at ${Math.round(R.act)} W · ` : ''}${R.cad} rpm`);
   set('rC', open ? fmt(R.e) : fmt(s.dur - R.e));
-  const what = nx && (nx.type === 'base' ? `back to ${nx.w} W` : nx.w0 != null ? `${nx.name} ${mins(nx.dur)}` : `${label(nx)} ${mins(nx.dur)} · ${nx.w} W`);
-  set('rX', open ? 'Holding until you change it' : nx ? `Next: ${what}` : 'Last part');
   const fresh = R.note && performance.now() - (R.noteAt || 0) < 10000;
   set('rU', fresh ? R.note : ''); set('rUb', !(fresh && R.undo && R.note !== 'Undone'), 'hidden');
   set('rPause', R.paused ? 'Resume' : 'Pause');
   if (key !== ctxKey) {
-    const b = (a, l, v = '') => `<button class="btn" data-a="${a}" data-v="${v}">${l}</button>`;
-    const c = {work: b('skip', 'Skip rep') + b('ext', '+1 min', 60), rest: b('skip', 'Start now') + b('ext', '+30 s rest', 30), steady: b('skip', 'Skip') + b('ext', '+5 min', 300), warm: b('skip', 'Skip warm-up') + b('ext', '+5 min', 300), cool: b('ext', '+5 min', 300), base: nx?.added ? b('skip', 'Start now') : b('cooldown', 'Cool down')}[s.type];
-    document.getElementById('ctx').innerHTML = c + b('add', 'Add a set');
+    const b = (a, l, v = '', off) => `<button class="btn" data-a="${a}" data-v="${v}" ${off ? 'disabled' : ''}>${l}</button>`;
+    const to = late || s, reps = late ? groupAt(late.g) : [], who = late ? `<small>${late.type === 'rest' ? 'Recovery' : late.type === 'base' ? 'Free ride' : late.name + (late.type === 'work' && reps.length > 1 ? ' ' + (reps.indexOf(late) + 1) : '')}</small>` : '';
+    const more = to.type === 'work' || to.type === 'rest' || to.type === 'base' ? [[30, '+30 s'], [60, '+1 min']] : [[60, '+1 min'], [300, '+5 min']];
+    document.getElementById('ctx').innerHTML = b('back', 'Go back', '', !R.i) + (s.type === 'base' && !late ? b('cooldown', 'Cool down') : more.map(([v, l]) => b('ext', l + who, v)).join('')) + b('skip', 'Next step', '', !nx);
     ctxKey = key; ctxAt = performance.now();
   }
 }
@@ -439,7 +531,7 @@ function loop() {
 const showPanel = () => { const p = app.querySelector('.panel'); p?.scrollIntoView({block: p.offsetHeight + 60 > p.closest('.scroll').clientHeight ? 'start' : 'nearest'}); };
 const touch = () => { B.dirty = true; };
 const T = {
-  home: () => go('home'), hush() { S.hush = S.hist.length; save(); draw(); }, reach(v) { S.reach = v; save(); draw(); },
+  home: () => go('home'), noTurn() { S.noTurn = true; save(); document.querySelector('.turn')?.remove(); }, hush() { S.hush = S.hist.length; save(); draw(); }, reach(v) { S.reach = v; save(); draw(); },
   sample() { for (let i = 0; i < 3; i++) S.hist.push({d:20, name:'Sample'}); save(); draw(); app.querySelector('.scroll').scrollTop = 0; },
   reset() { S = fresh(); save(); draw(); msg('Prototype reset'); },
   ftp() { V.ftp = S.ftp; V.max = S.max; sheet = 'ftp'; draw(); }, ftpd(v) { V.ftp = Math.max(80, Math.min(500, V.ftp + +v)); draw(); }, maxd(v) { V.max = Math.max(150, Math.min(800, V.max + +v)); draw(); },
@@ -470,7 +562,7 @@ const T = {
     go('ride');
   },
   speed(v) { R.speed = +v; draw(); }, jump() { const s = cur(), n = s.dur === Infinity ? 300 : Math.max(0, s.dur - R.e - 5); if (R.paused || R.stopped) return; for (let i = 0; i < n && !R.done; i++) tick(); if (R.done) finish(); else paint(); },
-  pm(v) { act('watts', {d:+v}); paint(); }, undo() { act('undo'); paint(); }, skip() { act('skip'); paint(); }, ext(v) { act('extend', {s:+v}); paint(); }, cooldown() { act('cooldown'); paint(); },
+  pm(v) { act('watts', {d:+v}); paint(); }, undo() { act('undo'); paint(); }, skip() { act('skip'); paint(); }, back() { act('back'); paint(); }, ext(v) { act('extend', {s:+v}); paint(); }, cooldown() { act('cooldown'); paint(); },
   add() { V.when = 30; sheet = 'add'; draw(); }, when(v) { V.when = +v; draw(); }, another() { act('another'); sheet = null; draw(); }, addn(v) { act('add', {blk:ADDS()[+v], when:V.when}); sheet = null; draw(); },
   pause() { act('pause'); paint(); }, stop() { act('stop'); sheet = 'stop'; V.stopAt = performance.now(); draw(); }, resume() { act('resume'); sheet = null; draw(); }, end() { finish(); },
   saveRide() { store(rideAsWorkout()); R.saved = true; draw(); }, export: () => msg('Export is not in the prototype')
@@ -479,7 +571,7 @@ function store(w) { const n = S.workouts.findIndex(x => x.id === w.id); w = copy
 app.addEventListener('click', ev => {
   const el = ev.target.closest('[data-a]'); if (!el || el.disabled) return;
   if (el.classList.contains('shade')) { if (ev.target === el && sheet !== 'stop') T.close(); return; }
-  if (el.closest('#ctx') && performance.now() - ctxAt < 600) return;   // the buttons just changed; ignore a tap meant for the old ones
+  if (el.closest('#ctx') && el.dataset.a !== 'ext' && performance.now() - ctxAt < 600) return;   // the buttons just changed; ignore a tap meant for the old ones
   if (sheet === 'stop' && performance.now() - V.stopAt < 800) return;  // a double tap on STOP must not press End ride
   T[el.dataset.a](el.dataset.v, el.dataset.id, el.dataset.k);
 });
