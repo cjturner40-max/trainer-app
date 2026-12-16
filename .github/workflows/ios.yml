@@ -1,0 +1,25 @@
+# Compiles the native test app and runs its rule checks on a cloud Mac. Nothing is signed or sent to Apple.
+name: Native test app
+on:
+  workflow_dispatch:
+  push:
+    paths: ["native-test/**", ".github/workflows/ios.yml"]
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults: { run: { working-directory: native-test } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: which xcodegen || brew install xcodegen
+      - run: xcodegen generate
+      - name: Rule checks on a simulated iPhone
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -project TrainerTest.xcodeproj -scheme TrainerTest -destination "id=$ID" CODE_SIGNING_ALLOWED=NO | tail -60
+      - name: Compile for a real iPhone (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build -project TrainerTest.xcodeproj -scheme TrainerTest -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO | tail -30
