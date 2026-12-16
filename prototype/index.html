@@ -127,6 +127,7 @@ const r5 = w => Math.round(w / 5) * 5;
 const clampW = w => Math.max(FLOOR, Math.min(S.max, Math.round(w)));
 const sugP = p => clampW(r5(p * S.ftp));
 const fmt = s => { s = Math.max(0, Math.round(s)); const h = s / 3600 | 0, m = (s % 3600) / 60 | 0, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const SAY = {30:'30 more seconds', 60:'One more minute', 300:'5 more minutes'};   // spoken names, so iOS Voice Control can find the buttons: "Tap one more minute"
 const mins = s => s % 60 ? (s < 60 ? s + ' s' : fmt(s)) : s / 60 + ' min';
 const num = s => s < 60 ? s + 's' : String(s / 60);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -421,6 +422,7 @@ function draw() {
   const top = app.querySelector('.scroll')?.scrollTop || 0, tiles = [...app.querySelectorAll('.tiles')].map(t => t.scrollLeft), same = V.drawn === V.page;
   app.innerHTML = PAGES[V.page]() + (sheet ? `<div class="shade" data-a="close"><div class="sheet" role="dialog" aria-modal="true">${SHEETS[sheet]()}</div></div>` : '');
   V.drawn = V.page; app.className = V.page;
+  if (sheet) [...app.children].forEach(c => { c.inert = !c.matches('.shade'); });   // only the open sheet's buttons can be named or tapped
   if (same) { const s = app.querySelector('.scroll'); if (s) s.scrollTop = top; }
   app.querySelectorAll('.tiles').forEach((t, n) => { if (same && tiles[n] != null && !V.center) t.scrollLeft = tiles[n]; else { const o = t.querySelector('.on'); if (o) t.scrollLeft = o.offsetLeft - t.offsetLeft - 140; } });
   V.center = false;
@@ -434,7 +436,7 @@ const PAGES = {
     return `<div class="top"><h1>Ride</h1><button class="pill" data-a="ftp">FTP ${S.ftp} W</button></div><div class="scroll">
     ${n ? `<div class="card" style="margin-bottom:10px;border:1px solid #4a6b84"><b>Your last 3 rides ran about ${Math.abs(n)} W ${n > 0 ? 'above' : 'below'} suggestion.</b><div class="dim" style="margin:4px 0 12px">It may be time to update your FTP.</div><div class="row"><button class="btn go" style="min-height:48px" data-a="ftp">Update FTP</button><button class="btn" style="min-height:48px;background:var(--bg)" data-a="hush">Not now</button></div></div>` : ''}
     ${last ? `<div class="card"><button style="width:100%;text-align:left" data-a="edit" data-id="${last.id}"><div class="row between"><b style="font-size:21px">${esc(wName(last))}</b><span class="dim">${meta(last)}</span></div><div style="margin:12px 0 4px">${profile(segsOf(last), 70)}</div></button><button class="btn go" style="width:100%;margin-top:10px" data-a="ready" data-id="${last.id}">Ride ${esc(wName(last))}</button></div>` : '<p class="dim">No saved workouts yet. Tap New workout to build one.</p>'}
-    ${rest.length ? '<h2>Saved workouts</h2>' : ''}${rest.map(w => `<button class="card" data-a="ready" data-id="${w.id}"><div class="row between"><b>${esc(wName(w))}</b><span class="dim small">${meta(w)}</span></div><div style="margin-top:10px">${profile(segsOf(w), 30)}</div></button>`).join('')}
+    ${rest.length ? '<h2>Saved workouts</h2>' : ''}${rest.map(w => `<button class="card" data-a="ready" data-id="${w.id}" aria-label="${esc(wName(w))}"><div class="row between"><b>${esc(wName(w))}</b><span class="dim small">${meta(w)}</span></div><div style="margin-top:10px">${profile(segsOf(w), 30)}</div></button>`).join('')}
     <h2>Prototype settings</h2><div class="card small"><div class="dim" style="margin-bottom:8px">+10 during a rep changes</div><div class="chips">${['current', 'remaining'].map(k => `<button class="chip ${S.reach === k ? 'on' : ''}" data-a="reach" data-v="${k}">${k === 'current' ? 'This rep' : 'This and later reps'}</button>`).join('')}</div><div class="row" style="margin-top:12px;gap:20px"><button class="link" data-a="sample">Add 3 strong rides</button><button class="link" data-a="reset">Reset prototype</button></div></div>
     </div><div class="foot"><button class="btn" data-a="new">New workout</button><button class="btn" data-a="free">Free ride</button></div>`;
   },
@@ -468,16 +470,16 @@ const PAGES = {
       return `<div class="card"><div class="row between"><span><b>${esc(nameB(b))}</b><br><span class="dim small">${descB(b)}</span></span><b style="font-size:24px">${clampW(p + G.effort)} W</b></div>${o.length > 1 ? `<div class="chips" style="margin-top:12px">${o.map(([l, v]) => `<button class="chip ${p === v ? 'on' : ''}" data-a="pick" data-id="${b.id}" data-v="${v}">${l} ${v}</button>`).join('')}</div>` : ''}</div>`;
     }).join('');
     const segs = segsOf(w, G.effort, G.pick);
-    return `${turn()}<div class="top"><button class="back" data-a="home">‹ Back</button><button class="link" data-a="editDraft">Edit</button></div><div class="scroll"><div class="row between"><h1>${esc(wName(w))}</h1><span class="dim">${mins(Math.round(total(segs) / 60) * 60)}</span></div><div style="margin:14px 0">${profile(segs, 90)}</div>${rows}<div class="card"><div class="dim small" style="margin-bottom:8px">Today</div><div class="chips three">${[[-10, '10 W easier'], [0, 'Planned'], [10, '10 W harder']].map(([v, l]) => `<button class="chip ${G.effort === v ? 'on' : ''}" data-a="effort" data-v="${v}">${l}</button>`).join('')}</div></div>${bar}</div>${foot}`;
+    return `${turn()}<div class="top"><button class="back" data-a="home">‹ Back</button><button class="link" data-a="editDraft">Edit</button></div><div class="scroll"><div class="row between"><h1>${esc(wName(w))}</h1><span class="dim">${mins(Math.round(total(segs) / 60) * 60)}</span></div><div style="margin:14px 0">${profile(segs, 90)}</div>${rows}<div class="card"><div class="dim small" style="margin-bottom:8px">Today</div><div class="chips three">${[[-10, '10 W easier'], [0, 'Planned'], [10, '10 W harder']].map(([v, l]) => `<button class="chip ${G.effort === v ? 'on' : ''}" data-a="effort" data-v="${v}" aria-label="${l.replace(' W ', ' watts ')}">${l}</button>`).join('')}</div></div>${bar}</div>${foot}`;
   },
   ride() {
-    return `${turn()}<div class="proto"><span>Simulated</span>${[1, 20, 60].map(v => `<button data-a="speed" data-v="${v}" class="${R.speed === v ? 'on' : ''}">${v}×</button>`).join('')}<button data-a="jump">Jump ahead</button></div>
+    return `${turn()}<div class="proto"><span>Simulated</span>${[1, 20, 60].map(v => `<button data-a="speed" data-v="${v}" aria-label="Speed ${v}" class="${R.speed === v ? 'on' : ''}">${v}×</button>`).join('')}<button data-a="jump">Jump ahead</button></div>
     <div class="row between small dim"><span id="rT"></span><span id="rN"></span></div><div id="rP" class="rib" role="img"><div class="trk"></div><i></i></div>
     <div class="main"><div class="stage" id="stage"><div class="lbl" id="rL"></div><div class="nums"><div class="tgt"><span id="rW"></span><small>W</small></div><div class="cd" id="rC"></div></div><div class="act" id="rA"></div></div>
     <div class="ctl"><div class="undo"><span id="rU" role="status"></span><button id="rUb" data-a="undo" hidden>Undo</button></div>
     <div class="pm"><button data-a="pm" data-v="-10" aria-label="10 watts less">−10</button><button data-a="pm" data-v="10" aria-label="10 watts more">+10</button></div>
     <div class="ctx" id="ctx"></div>
-    <div class="row three-up"><button class="btn" data-a="add">Add a set</button><button class="btn" id="rPause" data-a="pause">Pause</button><button class="btn stop" data-a="stop">STOP</button></div></div></div>`;
+    <div class="row three-up"><button class="btn" data-a="add">Add a set</button><button class="btn" id="rPause" data-a="pause">Pause</button><button class="btn stop" data-a="stop" aria-label="Stop">STOP</button></div></div></div>`;
   },
   summary() {
     const n = R.log.length, avg = k => n ? Math.round(R.log.reduce((a, l) => a + l[k], 0) / n) : 0;
@@ -493,8 +495,8 @@ const SHEETS = {
   ftp: () => `<h1>FTP</h1><p class="dim" style="margin:6px 0 16px">Changes the suggested watts. Numbers you chose yourself stay put.</p><div class="step"><button data-a="ftpd" data-v="-1" aria-label="1 watt less">−</button><b style="font-size:44px">${V.ftp} W</b><button data-a="ftpd" data-v="1" aria-label="1 watt more">+</button></div><div class="row" style="margin-top:8px"><button class="chip" style="flex:1" data-a="ftpd" data-v="-10">−10</button><button class="chip" style="flex:1" data-a="ftpd" data-v="10">+10</button></div><div class="lab" style="margin-top:18px"><span>Highest target allowed</span></div><div class="step"><button data-a="maxd" data-v="-10" aria-label="10 watts less">−</button><b>${V.max} W</b><button data-a="maxd" data-v="10" aria-label="10 watts more">+</button></div><div class="foot" style="margin-top:14px"><button class="btn" data-a="close">Cancel</button><button class="btn go" data-a="ftpok">Save</button></div><p class="dim small" style="text-align:center;margin:14px 0 0">Ramp test comes in a later phase.</p>`,
   add() {
     const s = cur(), free = (s.type === 'base' || s.type === 'steady') && !R.segs[R.i + 1]?.added;
-    return `<h1>Add a set</h1>${free ? `<div class="chips" style="margin:14px 0 4px">${[[0, 'Now'], [30, 'In 30 s'], [120, 'In 2 min']].map(([v, l]) => `<button class="chip ${V.when === v ? 'on' : ''}" data-a="when" data-v="${v}">${l}</button>`).join('')}</div>` : `<p class="dim" style="margin:6px 0 12px">Goes in after ${s.type === 'work' ? 'this rep' : s.type === 'base' || s.type === 'steady' ? 'the set already queued' : 'this part'}.</p>`}
-    <div class="opts" style="margin-top:10px">${s.type === 'work' || s.type === 'rest' ? `<button class="card" data-a="another"><b>Another ${esc(groupAt(s.g)[0]?.name || 'rep')}</b><br><span class="dim small">Same as the last one in this set</span></button>` : ''}${ADDS().map((b, n) => `<button class="card row" data-a="addn" data-v="${n}"><span class="dot" style="background:${Z(b.z).c};height:40px"></span><span style="flex:1"><b>${nameB(b)}</b><br><span class="dim small">${mins(b.on)}, then ${mins(b.off)} easy</span></span><b>${wB(b)} W</b></button>`).join('')}</div><div class="foot"><button class="btn" data-a="close">Cancel</button><button class="btn stop" data-a="stop">STOP</button></div>`;
+    return `<h1>Add a set</h1>${free ? `<div class="chips" style="margin:14px 0 4px">${[[0, 'Now'], [30, 'In 30 s'], [120, 'In 2 min']].map(([v, l]) => `<button class="chip ${V.when === v ? 'on' : ''}" data-a="when" data-v="${v}" aria-label="${l.replace(' s', ' seconds').replace(' min', ' minutes')}">${l}</button>`).join('')}</div>` : `<p class="dim" style="margin:6px 0 12px">Goes in after ${s.type === 'work' ? 'this rep' : s.type === 'base' || s.type === 'steady' ? 'the set already queued' : 'this part'}.</p>`}
+    <div class="opts" style="margin-top:10px">${s.type === 'work' || s.type === 'rest' ? `<button class="card" data-a="another" aria-label="Another ${esc(groupAt(s.g)[0]?.name || 'rep')}"><b>Another ${esc(groupAt(s.g)[0]?.name || 'rep')}</b><br><span class="dim small">Same as the last one in this set</span></button>` : ''}${ADDS().map((b, n) => `<button class="card row" data-a="addn" data-v="${n}" aria-label="${nameB(b)}"><span class="dot" style="background:${Z(b.z).c};height:40px"></span><span style="flex:1"><b>${nameB(b)}</b><br><span class="dim small">${mins(b.on)}, then ${mins(b.off)} easy</span></span><b>${wB(b)} W</b></button>`).join('')}</div><div class="foot"><button class="btn" data-a="close">Cancel</button><button class="btn stop" data-a="stop" aria-label="Stop">STOP</button></div>`;
   },
   stop: () => `<h1>Resistance released</h1><p class="dim" style="margin:6px 0 18px">The clock is paused at ${fmt(R.t)}.</p><div class="foot"><button class="btn go" data-a="resume">Keep riding</button><button class="btn stop" data-a="end">End ride</button></div>`
 };
@@ -513,7 +515,7 @@ function paint() {
   set('rU', fresh ? R.note : ''); set('rUb', !(fresh && R.undo && R.note !== 'Undone'), 'hidden');
   set('rPause', R.paused ? 'Resume' : 'Pause');
   if (key !== ctxKey) {
-    const b = (a, l, v = '', off) => `<button class="btn" data-a="${a}" data-v="${v}" ${off ? 'disabled' : ''}>${l}</button>`;
+    const b = (a, l, v = '', off) => `<button class="btn" data-a="${a}" data-v="${v}" ${SAY[v] ? `aria-label="${SAY[v]}"` : ''} ${off ? 'disabled' : ''}>${l}</button>`;
     const to = late || s, reps = late ? groupAt(late.g) : [], who = late ? `<small>${late.type === 'rest' ? 'Recovery' : late.type === 'base' ? 'Free ride' : late.name + (late.type === 'work' && reps.length > 1 ? ' ' + (reps.indexOf(late) + 1) : '')}</small>` : '';
     const more = to.type === 'work' || to.type === 'rest' || to.type === 'base' ? [[30, '+30 s'], [60, '+1 min']] : [[60, '+1 min'], [300, '+5 min']];
     document.getElementById('ctx').innerHTML = b('back', 'Go back', '', !R.i) + (s.type === 'base' && !late ? b('cooldown', 'Cool down') : more.map(([v, l]) => b('ext', l + who, v)).join('')) + b('skip', 'Next step', '', !nx);
