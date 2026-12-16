@@ -101,6 +101,9 @@ struct MainView: View {
                     Button("−10 W") { model.run(.watts(-10)) }; Button("+10 W") { model.run(.watts(10)) }
                     Button("+1 min") { model.run(.addTime(60)) }; Button("Next step") { model.run(.nextStep) }
                 }.buttonStyle(.bordered).controlSize(.large).lineLimit(1).minimumScaleFactor(0.7)
+                HStack {
+                    Button("Go back") { model.run(.goBack) }; Button("Hill rep") { model.run(.hillRep) }; Button("Break") { model.run(.rest(Parser.restSeconds)) }
+                }.buttonStyle(.bordered).controlSize(.large).lineLimit(1).minimumScaleFactor(0.7)
             } else {
                 Button { model.start() } label: { Text("Start practice ride").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large)
                 Text("Works without the trainer too.").font(.footnote).foregroundStyle(.secondary)
@@ -113,7 +116,7 @@ struct MainView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Listen", isOn: Binding(get: { listener.on }, set: { $0 ? listener.start() : listener.stop() }))
                 Toggle("Only after the word \"trainer\"", isOn: $wake)
-                Text("Say: one more minute · 30 more seconds · next step · ten watts more").font(.footnote).foregroundStyle(.secondary)
+                Text("Say: one more minute · 30 more seconds · next step · go back · add a hill rep · give me a break · 30 second breather · ten watts more").font(.footnote).foregroundStyle(.secondary)
                 if listener.on {
                     Text("Room noise: \(Int(listener.level)) dB").font(.footnote).monospacedDigit()
                     Text(listener.heard.isEmpty ? "Listening…" : String(listener.heard.suffix(80)))

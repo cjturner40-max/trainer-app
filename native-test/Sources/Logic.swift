@@ -67,12 +67,17 @@ enum FTMS {
 
 enum Command: Equatable {
     case addTime(Int)        // seconds
-    case nextStep
+    case nextStep, goBack, hillRep
+    case rest(Int)           // seconds
     case watts(Int)          // change, not a target
 
     var name: String {
+        func time(_ s: Int) -> String { s % 60 == 0 ? "\(s / 60) min" : "\(s) sec" }
         switch self {
-        case .addTime(let s): return s % 60 == 0 ? "+\(s / 60) min" : "+\(s) sec"
+        case .addTime(let s): return "+" + time(s)
+        case .rest(let s): return "Break " + time(s)
+        case .goBack: return "Go back"
+        case .hillRep: return "Hill rep"
         case .nextStep: return "Next step"
         case .watts(let w): return w > 0 ? "+\(w) W" : "\(w) W"
         }
@@ -83,7 +88,9 @@ enum Command: Equatable {
 enum Parser {
     static let wake = "trainer"
     static let hints = ["one more minute", "two more minutes", "five more minutes", "thirty more seconds", "another minute",
-                        "next step", "next set", "call it now", "ten watts more", "ten watts less", "trainer"]
+                        "next step", "next set", "call it now", "ten watts more", "ten watts less", "go back",
+                        "add a hill rep", "give me a break", "thirty second breather", "one minute break", "trainer"]
+    static let restSeconds = 60         // a break with no time given
     private static let numbers = ["a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10,
                                   "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "forty-five": 45, "sixty": 60, "ninety": 90]
 
@@ -95,6 +102,13 @@ enum Parser {
             text = String(text[r.upperBound...])
         }
         if match(text, "\\b(next step|next set|call it now)\\b") != nil { return .nextStep }
+        if match(text, "\\bgo back\\b") != nil { return .goBack }
+        if match(text, "\\b(?:add|another) (?:a |another )?hill (?:rep|rap|wrap|repeat)\\b") != nil { return .hillRep }
+        if let m = match(text, "\\b([a-z0-9-]+)[ -](minute|second)s? (?:break|breather)\\b"), let n = number(m[1]) {
+            let s = m[2] == "minute" ? n * 60 : n
+            return (5...600).contains(s) ? .rest(s) : nil
+        }
+        if match(text, "\\b(?:give me|gimme|take|need) a (?:quick |short |little )?(?:break|breather)\\b") != nil { return .rest(restSeconds) }
         let time = match(text, "\\b([a-z0-9-]+) more (minute|second)s?\\b") ?? match(text, "\\banother ([a-z0-9-]+) (minute|second)s?\\b")
         if let m = time, let n = number(m[1]) {
             let s = m[2] == "minute" ? n * 60 : n
@@ -116,46 +130,136 @@ enum Parser {
 
 /// A short practice ride, just enough to try commands on.
 struct Ride {
-    struct Step: Equatable { var name: String; var watts: Int; var seconds: Double }
-    static let late = 10.0     // "one more minute" this early in a step means the step that just ended
+    struct Step: Equatable {
+        var name: String, watts: Int, seconds: Double
+        let work: Bool
+        let planned: (watts: Int, seconds: Double)      // as first written, for going back to a finished step
+        var leftAt: Double?                             // where the rider was when this step was ended early
 
-    var steps = [Step(name: "Warm-up", watts: 80, seconds: 180), Step(name: "Set 1", watts: 120, seconds: 180), Step(name: "Recovery", watts: 80, seconds: 60),
-                 Step(name: "Set 2", watts: 120, seconds: 180), Step(name: "Cool-down", watts: 80, seconds: 180)]
+        init(_ name: String, _ watts: Int, _ seconds: Double, work: Bool = false) {
+            self.name = name; self.watts = watts; self.seconds = seconds; self.work = work; planned = (watts, seconds)
+        }
+        static func == (a: Step, b: Step) -> Bool { a.name == b.name && a.watts == b.watts && a.seconds == b.seconds }
+    }
+    static let late = 10.0     // "one more minute" this early in a step means the step that just ended
+    static let restWatts = 80
+    static let hill = Step("Hill rep", 150, 120, work: true), recovery = Step("Recovery", restWatts, 60)
+
+    var steps = [Step("Warm-up", 80, 180), Step("Set 1", 120, 180, work: true), Ride.recovery, Step("Set 2", 120, 180, work: true), Step("Cool-down", 80, 180)]
     var index = 0, elapsed = 0.0
-    var step: Step { steps[index] }
-    var left: Double { max(0, step.seconds - elapsed) }
+    /// A break sits on top of the current step, whose own clock holds until the break is over.
+    private(set) var rest: Step?
+    private var restElapsed = 0.0
+    private var sinceRest: Double?      // time since a break ended in this step
+    private var wentBack = false        // the rider chose to be in this step, so adding time means this one
+
+    var step: Step { rest ?? steps[index] }
+    var left: Double { max(0, rest.map { $0.seconds - restElapsed } ?? steps[index].seconds - elapsed) }
     var isLast: Bool { index == steps.count - 1 }
 
     /// Moves the clock on. Returns true when the step changed.
     mutating func tick(_ dt: Double) -> Bool {
+        if let r = rest {
+            restElapsed += dt
+            guard restElapsed >= r.seconds else { return false }
+            let over = restElapsed - r.seconds
+            rest = nil; sinceRest = over; elapsed += over
+            return true
+        }
         elapsed += dt
+        if let s = sinceRest { sinceRest = s + dt }
         if isLast { elapsed = min(elapsed, step.seconds) }
         guard elapsed >= step.seconds, !isLast else { return false }
-        elapsed -= step.seconds
-        index += 1
+        advance(finished: true)
         return true
+    }
+
+    private mutating func advance(finished: Bool) {
+        steps[index].leftAt = finished ? nil : elapsed
+        elapsed = finished ? elapsed - steps[index].seconds : 0
+        index += 1
+        wentBack = false; sinceRest = nil
+    }
+
+    private mutating func startRest(_ seconds: Int) {
+        rest = Step("Break", min(Ride.restWatts, steps[index].watts), Double(seconds))      // a break never gets harder
+        restElapsed = 0; sinceRest = nil
     }
 
     /// `ago` is how long before now the rider started speaking, so the command lands on the step they meant.
     mutating func apply(_ c: Command, ago: Double = 0) -> String {
         switch c {
         case .addTime(let s):
-            let spokenAt = elapsed - ago
-            if index > 0, spokenAt < Ride.late {
+            if rest != nil {
+                rest?.seconds += Double(s)
+                return "\(c.name) on \(step.name)"
+            }
+            if let since = sinceRest, since - ago < Ride.late {
+                startRest(s)
+                return "\(c.name), back to \(step.name)"
+            }
+            if index > 0, !wentBack, elapsed - ago < Ride.late {
                 index -= 1
                 steps[index].seconds += Double(s)
+                steps[index].leftAt = nil
                 elapsed = steps[index].seconds - Double(s)
+                wentBack = true; sinceRest = nil
                 return "\(c.name), back to \(step.name)"
             }
             steps[index].seconds += Double(s)
             return "\(c.name) on \(step.name)"
         case .nextStep:
+            if rest != nil {
+                rest = nil; sinceRest = 0
+                return "Break over, back to \(step.name)"
+            }
             guard !isLast else { return "Already on the last step" }
-            index += 1; elapsed = 0
+            advance(finished: false)
             return "Moved to \(step.name)"
+        case .goBack:
+            if rest != nil {
+                rest = nil; wentBack = true
+                return "Back to \(step.name), where you left off"
+            }
+            guard index > 0 else { return "Already on the first step" }
+            index -= 1
+            wentBack = true; sinceRest = nil
+            if let spot = steps[index].leftAt {
+                elapsed = spot; steps[index].leftAt = nil
+                return "Back to \(step.name), where you left off"
+            }
+            elapsed = 0
+            steps[index].watts = steps[index].planned.watts; steps[index].seconds = steps[index].planned.seconds
+            return "Back to the start of \(step.name)"
+        case .hillRep:
+            return addHill()
+        case .rest(let s):
+            guard rest == nil else { return "Already on a break" }
+            let from = step.name
+            startRest(s)
+            return "\(c.name), then back to \(from)"
         case .watts(let w):
-            steps[index].watts = Safety.clamp(step.watts + w)
+            let new = Safety.clamp(step.watts + w)
+            if rest != nil { rest?.watts = new } else { steps[index].watts = new }
             return "\(step.name) is now \(step.watts) W"
         }
+    }
+
+    /// Goes in after the current step, or after the recovery that follows it, with recovery between hard steps.
+    private mutating func addHill() -> String {
+        if isLast {      // nothing comes after the cool-down, so the rep starts now and the cool-down finishes afterwards
+            steps[index].seconds -= elapsed
+            steps.insert(contentsOf: [Ride.hill, Ride.recovery], at: index)
+            elapsed = 0; rest = nil; sinceRest = nil; wentBack = true
+            return "Hill rep starts now"
+        }
+        var at = index + 1
+        if steps[index].work, !steps[at].work, at < steps.count - 1 { at += 1 }
+        let before = steps[at - 1]
+        var new = [Ride.hill]
+        if before.work { new.insert(Ride.recovery, at: 0) }
+        if steps[at].work { new.append(Ride.recovery) }
+        steps.insert(contentsOf: new, at: at)
+        return "Hill rep added after \(before.name)"
     }
 }
