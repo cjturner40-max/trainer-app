@@ -8,7 +8,9 @@ struct TrainerTestApp: App {
 }
 
 final class Model: ObservableObject {
-    @Published var ride = Ride()
+    @Published var ride = Ride(ftp: Model.ftp)
+    /// Saved on the phone; wattages follow it.
+    static var ftp: Int { UserDefaults.standard.object(forKey: "ftp") as? Int ?? 230 }
     @Published var riding = false
     @Published var note = ""
     @Published var counts: [String: Int] = [:]
@@ -25,7 +27,7 @@ final class Model: ObservableObject {
     }
 
     func start() {
-        ride = Ride(); riding = true; note = ""; last = Date(); add("Ride started")
+        ride = Ride(ftp: Model.ftp); riding = true; note = ""; last = Date(); add("Ride started, FTP \(ride.ftp)")
         trainer.setGoal(ride.step.watts)
         clock?.invalidate()
         clock = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
@@ -67,6 +69,7 @@ struct MainView: View {
     @ObservedObject var trainer: Trainer
     @ObservedObject var listener: Listener
     @AppStorage("wake") private var wake = false
+    @AppStorage("ftp") private var ftp = 230
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -102,9 +105,14 @@ struct MainView: View {
                     Button("+1 min") { model.run(.addTime(60)) }; Button("Next step") { model.run(.nextStep) }
                 }.buttonStyle(.bordered).controlSize(.large).lineLimit(1).minimumScaleFactor(0.7)
                 HStack {
-                    Button("Go back") { model.run(.goBack) }; Button("Hill rep") { model.run(.hillRep) }; Button("Break") { model.run(.rest(Parser.restSeconds)) }
+                    Button("Go back") { model.run(.goBack) }; Button("Break") { model.run(.rest(Parser.restSeconds)) }
+                    Menu("Add a set") {
+                        ForEach(NamedSet.allCases, id: \.self) { s in Button("\(s.rawValue) · \(s.watts(ftp: r.ftp)) W") { model.run(.add(s)) } }
+                    }
                 }.buttonStyle(.bordered).controlSize(.large).lineLimit(1).minimumScaleFactor(0.7)
             } else {
+                Stepper("FTP \(ftp) W", value: $ftp, in: 100...400, step: 5)
+                    .onChange(of: ftp) { _, v in model.ride = Ride(ftp: v) }
                 Button { model.start() } label: { Text("Start practice ride").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large)
                 Text("Works without the trainer too.").font(.footnote).foregroundStyle(.secondary)
             }
@@ -116,7 +124,7 @@ struct MainView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Listen", isOn: Binding(get: { listener.on }, set: { $0 ? listener.start() : listener.stop() }))
                 Toggle("Only after the word \"trainer\"", isOn: $wake)
-                Text("Say: one more minute · 30 more seconds · next step · go back · add a hill rep · give me a break · 30 second breather · ten watts more").font(.footnote).foregroundStyle(.secondary)
+                Text("Say: one more minute · 30 more seconds · next step · go back · add a hill rep · add a VO2 · add a threshold · add a 30/30 · give me a break · 30 second breather · ten watts more").font(.footnote).foregroundStyle(.secondary)
                 if listener.on {
                     Text("Room noise: \(Int(listener.level)) dB").font(.footnote).monospacedDigit()
                     Text(listener.heard.isEmpty ? "Listening…" : String(listener.heard.suffix(80)))

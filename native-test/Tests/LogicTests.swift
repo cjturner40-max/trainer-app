@@ -3,7 +3,7 @@ import XCTest
 
 final class LogicTests: XCTestCase {
     func testLimits() {
-        XCTAssertEqual(Safety.clamp(900), 200)
+        XCTAssertEqual(Safety.clamp(900), 320)
         XCTAssertEqual(Safety.clamp(-5), 50)
         XCTAssertEqual(Safety.clamp(190, trainerMax: 150), 150)
     }
@@ -33,7 +33,9 @@ final class LogicTests: XCTestCase {
             ("next step", .nextStep), ("okay next set", .nextStep), ("call it now", .nextStep),
             ("10 watts more", .watts(10)), ("ten watts less", .watts(-10)), ("10 more", nil), ("ten more minutes", .addTime(600)), ("forty five more seconds", .addTime(45)),
             ("one more", nil), ("some more minutes", nil), ("stop", nil), ("40 more minutes", nil), ("", nil),
-            ("10 more seconds", .addTime(10)), ("Go back.", .goBack), ("Add a Hill rep", .hillRep), ("add another hill rep", .hillRep), ("the hill", nil),
+            ("10 more seconds", .addTime(10)), ("Go back.", .goBack), ("Add a Hill rep", .add(.hillRep)), ("add another hill rep", .add(.hillRep)), ("the hill", nil),
+            ("Add a VO2.", .add(.vo2)), ("add a VO₂ max", .add(.vo2)), ("add a v o two", .add(.vo2)), ("Add a threshold", .add(.threshold)), ("another sweet spot", .add(.sweetSpot)),
+            ("add a steady state", .add(.steadyState)), ("add a 30/30", .add(.thirties)), ("Add a 30-30", .add(.thirties)), ("add a thirty thirty", .add(.thirties)), ("add a 3030", .add(.thirties)), ("add one more minute", .addTime(60)), ("threshold", nil),
             ("Give me a break.", .rest(60)), ("30 second breather", .rest(30)), ("give me a 30-second break", .rest(30)), ("two minute break", .rest(120)),
             ("forty-five second break", .rest(45)), ("90 minute break", nil), ("commercial break", nil), ("one more minute break", .addTime(60))]
         for (text, want) in cases { XCTAssertEqual(Parser.parse(text, needsWake: false), want, text) }
@@ -60,19 +62,19 @@ final class LogicTests: XCTestCase {
         XCTAssertTrue(r.tick(1)); XCTAssertEqual(r.index, 1); XCTAssertEqual(r.elapsed, 0.5)
         _ = r.apply(.nextStep); XCTAssertEqual(r.index, 2); XCTAssertEqual(r.elapsed, 0)
         r.index = 4; XCTAssertEqual(r.apply(.nextStep), "Already on the last step")
-        r = Ride(); r.index = 1; r.steps[1].watts = 195; _ = r.apply(.watts(10)); XCTAssertEqual(r.step.watts, 200)
+        r = Ride(); r.index = 1; r.steps[1].watts = 315; _ = r.apply(.watts(10)); XCTAssertEqual(r.step.watts, 320)
     }
     func testGoBack() {
         // ended early: same spot, with changes kept
         var r = Ride(); r.index = 1; r.elapsed = 100
         _ = r.apply(.watts(10)); _ = r.apply(.nextStep); _ = r.tick(20)
         _ = r.apply(.goBack)
-        XCTAssertEqual(r.index, 1); XCTAssertEqual(r.elapsed, 100); XCTAssertEqual(r.step.watts, 130)
+        XCTAssertEqual(r.index, 1); XCTAssertEqual(r.elapsed, 100); XCTAssertEqual(r.step.watts, 185)
         // finished: from the start, as planned
         r = Ride(); r.index = 1; r.elapsed = 100
         _ = r.apply(.watts(10)); _ = r.apply(.addTime(60))
         XCTAssertTrue(r.tick(141)); _ = r.apply(.goBack)
-        XCTAssertEqual(r.index, 1); XCTAssertEqual(r.left, 180); XCTAssertEqual(r.step.watts, 120)
+        XCTAssertEqual(r.index, 1); XCTAssertEqual(r.left, 180); XCTAssertEqual(r.step.watts, 175)
         // adding time right after going back extends the step you went back to
         _ = r.apply(.addTime(60)); XCTAssertEqual(r.index, 1); XCTAssertEqual(r.left, 240)
         r = Ride(); XCTAssertEqual(r.apply(.goBack), "Already on the first step")
@@ -80,11 +82,11 @@ final class LogicTests: XCTestCase {
     func testBreak() {
         var r = Ride(); r.index = 1; r.elapsed = 50
         _ = r.apply(.rest(30))
-        XCTAssertEqual(r.step.name, "Break"); XCTAssertEqual(r.step.watts, 80); XCTAssertEqual(r.left, 30)
+        XCTAssertEqual(r.step.name, "Break"); XCTAssertEqual(r.step.watts, 150); XCTAssertEqual(r.left, 30)
         XCTAssertEqual(r.apply(.rest(60)), "Already on a break")
         _ = r.apply(.addTime(30)); XCTAssertEqual(r.left, 60)
         XCTAssertFalse(r.tick(59)); XCTAssertTrue(r.tick(1))
-        XCTAssertEqual(r.step.name, "Set 1"); XCTAssertEqual(r.step.watts, 120); XCTAssertEqual(r.left, 130)
+        XCTAssertEqual(r.step.name, "Set 1"); XCTAssertEqual(r.step.watts, 175); XCTAssertEqual(r.left, 130)
         // within 10 seconds of a break ending, adding time means the break
         _ = r.tick(5); _ = r.apply(.addTime(60))
         XCTAssertEqual(r.step.name, "Break"); XCTAssertEqual(r.left, 60)
@@ -94,16 +96,36 @@ final class LogicTests: XCTestCase {
         // a break never raises the watts
         r = Ride(); r.steps[0].watts = 60; _ = r.apply(.rest(30)); XCTAssertEqual(r.step.watts, 60)
     }
-    func testHillRep() {
-        func names(from i: Int, elapsed: Double = 20) -> [String] {
-            var r = Ride(); r.index = i; r.elapsed = elapsed; _ = r.apply(.hillRep); return r.steps.map(\.name)
+    func testPowerFollowsFTP() {
+        XCTAssertEqual(Ride(ftp: 230).steps.map(\.watts), [160, 175, 150, 175, 160])
+        XCTAssertEqual(Ride(ftp: 250).steps.map(\.watts), [175, 190, 165, 190, 175])
+        XCTAssertEqual(NamedSet.allCases.map { $0.watts(ftp: 230) }, [210, 235, 225, 230, 265, 300])
+        XCTAssertEqual(NamedSet.thirties.watts(ftp: 300), Safety.ceiling)
+    }
+    func testAddSet() {
+        func names(_ s: NamedSet, from i: Int) -> [String] {
+            var r = Ride(); r.index = i; r.elapsed = 20; _ = r.apply(.add(s)); return r.steps.map(\.name)
         }
-        XCTAssertEqual(names(from: 0), ["Warm-up", "Hill rep", "Recovery", "Set 1", "Recovery", "Set 2", "Cool-down"])
-        XCTAssertEqual(names(from: 1), ["Warm-up", "Set 1", "Recovery", "Hill rep", "Recovery", "Set 2", "Cool-down"])
-        XCTAssertEqual(names(from: 2), names(from: 1))
-        XCTAssertEqual(names(from: 3), ["Warm-up", "Set 1", "Recovery", "Set 2", "Recovery", "Hill rep", "Cool-down"])
+        XCTAssertEqual(names(.hillRep, from: 0), ["Warm-up", "Hill Rep", "Recovery", "Set 1", "Recovery", "Set 2", "Cool-down"])
+        XCTAssertEqual(names(.vo2, from: 1), ["Warm-up", "Set 1", "Recovery", "VO2 Max", "Recovery", "Set 2", "Cool-down"])
+        XCTAssertEqual(names(.hillRep, from: 2), names(.hillRep, from: 1))
+        XCTAssertEqual(names(.threshold, from: 3), ["Warm-up", "Set 1", "Recovery", "Set 2", "Recovery", "Threshold", "Cool-down"])
         var r = Ride(); r.index = 4; r.elapsed = 100
-        _ = r.apply(.hillRep); XCTAssertEqual(r.step.name, "Hill rep"); XCTAssertEqual(r.left, 120)
-        _ = r.tick(120); _ = r.tick(60); XCTAssertEqual(r.step.name, "Cool-down"); XCTAssertEqual(r.left, 80)
+        _ = r.apply(.add(.hillRep)); XCTAssertEqual(r.step.name, "Hill Rep"); XCTAssertEqual(r.step.watts, 235); XCTAssertEqual(r.left, 600)
+        _ = r.tick(600); XCTAssertEqual(r.step.watts, 150); XCTAssertEqual(r.left, 300)
+        _ = r.tick(300); XCTAssertEqual(r.step.name, "Cool-down"); XCTAssertEqual(r.left, 80)
+    }
+    func testThirties() {
+        var r = Ride(); _ = r.apply(.add(.thirties))
+        XCTAssertEqual(r.steps.count, 5 + 20 + 1)       // ten on, ten easy, then recovery before Set 1
+        XCTAssertEqual(r.steps[1].name, "30/30 1 of 10"); XCTAssertEqual(r.steps[1].watts, 300); XCTAssertEqual(r.steps[1].seconds, 30)
+        XCTAssertEqual(r.steps[20].watts, 150); XCTAssertEqual(r.steps[20].seconds, 30)
+        XCTAssertEqual(r.steps[21].name, "Recovery"); XCTAssertEqual(r.steps[21].seconds, 300)
+        // a set added partway through waits for the whole 30/30 and its recovery
+        r.index = 5; _ = r.apply(.add(.hillRep))
+        XCTAssertEqual(r.steps[21...24].map(\.name), ["Recovery", "Hill Rep", "Recovery", "Set 1"])
+        // straight before the cool-down
+        r = Ride(); r.index = 3; _ = r.apply(.add(.thirties))
+        XCTAssertEqual(r.steps[4].name, "Recovery"); XCTAssertEqual(r.steps.count, 5 + 1 + 20); XCTAssertEqual(r.steps.last?.name, "Cool-down")
     }
 }

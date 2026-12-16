@@ -4,7 +4,7 @@ import Foundation
 
 /// Every wattage sent to the trainer passes through here.
 enum Safety {
-    static let floor = 50, ceiling = 200      // watts; same limits as the web test page
+    static let floor = 50, ceiling = 320      // watts; REVISIT: fine for an FTP of 230, too low for strong riders
     static let step = 10                      // climbs at most this much per second
     static let minCadence = 50.0              // no climbing below this cadence
 
@@ -65,9 +65,51 @@ enum FTMS {
     }
 }
 
+/// Wattages as a share of FTP.
+enum Power {
+    static let easy = 0.70, recovery = 0.65, practiceSet = 0.75
+
+    /// Rounded to 5 W and kept inside the safety limits.
+    static func watts(_ share: Double, of ftp: Int) -> Int { Safety.clamp(Int((Double(ftp) * share / 5).rounded()) * 5) }
+}
+
+/// Sets that can be added by name. Ranges and lengths come from Chris's Cycling Power Zones sheet (column F), plus Threshold and 30/30.
+enum NamedSet: String, CaseIterable {
+    case sweetSpot = "Sweet Spot", hillRep = "Hill Rep", steadyState = "Steady State", threshold = "Threshold", vo2 = "VO2 Max", thirties = "30/30"
+
+    /// Share of FTP. The target is the middle.
+    var range: ClosedRange<Double> {
+        switch self {
+        case .sweetSpot: return 0.84...0.97
+        case .hillRep: return 1.00...1.05
+        case .steadyState: return 0.96...0.99
+        case .threshold: return 0.95...1.05
+        case .vo2: return 1.10...1.20
+        case .thirties: return 1.20...1.40
+        }
+    }
+    var on: Double { self == .steadyState ? 2400 : self == .vo2 ? 300 : self == .thirties ? 30 : 600 }      // seconds
+    var off: Double { self == .thirties ? 30 : 300 }
+    var reps: Int { self == .thirties ? 10 : 1 }
+    func watts(ftp: Int) -> Int { Power.watts((range.lowerBound + range.upperBound) / 2, of: ftp) }
+
+    /// How it may be written down after "add a".
+    var phrase: String {
+        switch self {
+        case .sweetSpot: return "sweet spot"
+        case .hillRep: return "hill (?:rep|rap|wrap|repeat)"
+        case .steadyState: return "steady state"
+        case .threshold: return "threshold"
+        case .vo2: return "(?:v ?o|veo) ?(?:2|two|to|too)"
+        case .thirties: return "(?:30[ -]?30|thirty[ -]thirty)"
+        }
+    }
+}
+
 enum Command: Equatable {
     case addTime(Int)        // seconds
-    case nextStep, goBack, hillRep
+    case nextStep, goBack
+    case add(NamedSet)
     case rest(Int)           // seconds
     case watts(Int)          // change, not a target
 
@@ -77,7 +119,7 @@ enum Command: Equatable {
         case .addTime(let s): return "+" + time(s)
         case .rest(let s): return "Break " + time(s)
         case .goBack: return "Go back"
-        case .hillRep: return "Hill rep"
+        case .add(let s): return s.rawValue
         case .nextStep: return "Next step"
         case .watts(let w): return w > 0 ? "+\(w) W" : "\(w) W"
         }
@@ -89,13 +131,13 @@ enum Parser {
     static let wake = "trainer"
     static let hints = ["one more minute", "two more minutes", "five more minutes", "thirty more seconds", "another minute",
                         "next step", "next set", "call it now", "ten watts more", "ten watts less", "go back",
-                        "add a hill rep", "give me a break", "thirty second breather", "one minute break", "trainer"]
+                        "add a hill rep", "add a VO2", "add a threshold", "add a sweet spot", "add a steady state", "add a thirty thirty", "give me a break", "thirty second breather", "one minute break", "trainer"]
     static let restSeconds = 60         // a break with no time given
     private static let numbers = ["a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10,
                                   "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "forty-five": 45, "sixty": 60, "ninety": 90]
 
     static func parse(_ heard: String, needsWake: Bool) -> Command? {
-        var text = heard.lowercased().replacingOccurrences(of: "[^a-z0-9 -]", with: " ", options: .regularExpression)
+        var text = heard.lowercased().replacingOccurrences(of: "₂", with: "2").replacingOccurrences(of: "[^a-z0-9 -]", with: " ", options: .regularExpression)
             .split(separator: " ").joined(separator: " ").replacingOccurrences(of: "forty five", with: "45")
         if needsWake {
             guard let r = text.range(of: wake, options: .backwards) else { return nil }
@@ -103,7 +145,7 @@ enum Parser {
         }
         if match(text, "\\b(next step|next set|call it now)\\b") != nil { return .nextStep }
         if match(text, "\\bgo back\\b") != nil { return .goBack }
-        if match(text, "\\b(?:add|another) (?:a |another )?hill (?:rep|rap|wrap|repeat)\\b") != nil { return .hillRep }
+        for s in NamedSet.allCases where match(text, "\\b(?:add|another) (?:(?:a|an|another|one) )?(?:more )?\(s.phrase)s?\\b") != nil { return .add(s) }
         if let m = match(text, "\\b([a-z0-9-]+)[ -](minute|second)s? (?:break|breather)\\b"), let n = number(m[1]) {
             let s = m[2] == "minute" ? n * 60 : n
             return (5...600).contains(s) ? .rest(s) : nil
@@ -134,6 +176,7 @@ struct Ride {
         var name: String, watts: Int, seconds: Double
         let work: Bool
         let planned: (watts: Int, seconds: Double)      // as first written, for going back to a finished step
+        var block = false                               // part of a 30/30, which stays in one piece
         var leftAt: Double?                             // where the rider was when this step was ended early
 
         init(_ name: String, _ watts: Int, _ seconds: Double, work: Bool = false) {
@@ -142,16 +185,25 @@ struct Ride {
         static func == (a: Step, b: Step) -> Bool { a.name == b.name && a.watts == b.watts && a.seconds == b.seconds }
     }
     static let late = 10.0     // "one more minute" this early in a step means the step that just ended
-    static let restWatts = 80
-    static let hill = Step("Hill rep", 150, 120, work: true), recovery = Step("Recovery", restWatts, 60)
 
-    var steps = [Step("Warm-up", 80, 180), Step("Set 1", 120, 180, work: true), Ride.recovery, Step("Set 2", 120, 180, work: true), Step("Cool-down", 80, 180)]
+    let ftp: Int
+    var steps: [Step]
     var index = 0, elapsed = 0.0
     /// A break sits on top of the current step, whose own clock holds until the break is over.
     private(set) var rest: Step?
     private var restElapsed = 0.0
     private var sinceRest: Double?      // time since a break ended in this step
     private var wentBack = false        // the rider chose to be in this step, so adding time means this one
+
+    /// Power follows FTP. Steps are short on purpose: this is for trying commands, not training.
+    init(ftp: Int = 230) {
+        self.ftp = ftp
+        let easy = Power.watts(Power.easy, of: ftp), set = Power.watts(Power.practiceSet, of: ftp), recovery = Power.watts(Power.recovery, of: ftp)
+        steps = [Step("Warm-up", easy, 180), Step("Set 1", set, 180, work: true), Step("Recovery", recovery, 60),
+                 Step("Set 2", set, 180, work: true), Step("Cool-down", easy, 180)]
+    }
+    /// This ride's recovery wattage, which is also what a break drops to.
+    var recoveryWatts: Int { Power.watts(Power.recovery, of: ftp) }
 
     var step: Step { rest ?? steps[index] }
     var left: Double { max(0, rest.map { $0.seconds - restElapsed } ?? steps[index].seconds - elapsed) }
@@ -182,7 +234,7 @@ struct Ride {
     }
 
     private mutating func startRest(_ seconds: Int) {
-        rest = Step("Break", min(Ride.restWatts, steps[index].watts), Double(seconds))      // a break never gets harder
+        rest = Step("Break", min(recoveryWatts, steps[index].watts), Double(seconds))      // a break never gets harder
         restElapsed = 0; sinceRest = nil
     }
 
@@ -231,8 +283,8 @@ struct Ride {
             elapsed = 0
             steps[index].watts = steps[index].planned.watts; steps[index].seconds = steps[index].planned.seconds
             return "Back to the start of \(step.name)"
-        case .hillRep:
-            return addHill()
+        case .add(let s):
+            return add(s)
         case .rest(let s):
             guard rest == nil else { return "Already on a break" }
             let from = step.name
@@ -246,20 +298,29 @@ struct Ride {
     }
 
     /// Goes in after the current step, or after the recovery that follows it, with recovery between hard steps.
-    private mutating func addHill() -> String {
-        if isLast {      // nothing comes after the cool-down, so the rep starts now and the cool-down finishes afterwards
+    private mutating func add(_ set: NamedSet) -> String {
+        let recovery = Step("Recovery", recoveryWatts, set == .thirties ? 300 : set.off)
+        var new: [Step] = []
+        for n in 1...set.reps {
+            var on = Step(set.reps > 1 ? "\(set.rawValue) \(n) of \(set.reps)" : set.rawValue, set.watts(ftp: ftp), set.on, work: true)
+            on.block = set.reps > 1
+            new.append(on)
+            if set.reps > 1 { var off = Step("Easy", recoveryWatts, set.off); off.block = true; new.append(off) }
+        }
+        if isLast {      // nothing comes after the cool-down, so the set starts now and the cool-down finishes afterwards
             steps[index].seconds -= elapsed
-            steps.insert(contentsOf: [Ride.hill, Ride.recovery], at: index)
+            steps.insert(contentsOf: new + [recovery], at: index)
             elapsed = 0; rest = nil; sinceRest = nil; wentBack = true
-            return "Hill rep starts now"
+            return "\(set.rawValue) starts now"
         }
         var at = index + 1
-        if steps[index].work, !steps[at].work, at < steps.count - 1 { at += 1 }
+        if steps[index].block { while steps[at].block { at += 1 } }      // never split a 30/30
+        func hard(_ s: Step) -> Bool { s.work || s.block }
+        if hard(steps[at - 1]), !hard(steps[at]), at < steps.count - 1 { at += 1 }
         let before = steps[at - 1]
-        var new = [Ride.hill]
-        if before.work { new.insert(Ride.recovery, at: 0) }
-        if steps[at].work { new.append(Ride.recovery) }
+        if hard(before) { new.insert(recovery, at: 0) }
+        if hard(steps[at]) { new.append(recovery) }
         steps.insert(contentsOf: new, at: at)
-        return "Hill rep added after \(before.name)"
+        return "\(set.rawValue) added after \(before.name)"
     }
 }
